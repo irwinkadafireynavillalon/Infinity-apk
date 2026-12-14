@@ -557,4 +557,34 @@ class SystemViewModel @JvmOverloads constructor(
             _notice.value = "Bitácora de Sistema limpiada."
         }
     }
+
+    fun exportReadOnlyInventoryJson(): Result<java.io.File> = runCatching {
+        val dir = java.io.File(getApplication<Application>().filesDir, "system_apks").apply { mkdirs() }
+        val outFile = java.io.File(dir, "system_inventory_readonly.json")
+        val arr = org.json.JSONArray()
+        _allPackages.value.forEach { pkg ->
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("appName", pkg.appName)
+                    put("packageName", pkg.packageName)
+                    put("versionName", pkg.versionName)
+                    put("uid", pkg.uid)
+                    put("isSystem", pkg.isSystem)
+                    put("isEnabled", pkg.isEnabled)
+                    put("permissionsCount", pkg.requestedPermissions.size)
+                    put("safetyLevel", pkg.safetyLevel.name)
+                    put("batteryMode", pkg.batteryMode.name)
+                }
+            )
+        }
+        val root = org.json.JSONObject().apply {
+            put("readOnlySnapshot", true)
+            put("totalPackages", _allPackages.value.size)
+            put("exportedAtMs", System.currentTimeMillis())
+            put("packages", arr)
+        }
+        outFile.writeText(root.toString(2), Charsets.UTF_8)
+        _notice.value = "Inventario solo-lectura guardado (${_allPackages.value.size} apps) en ${outFile.name}"
+        outFile
+    }
 }

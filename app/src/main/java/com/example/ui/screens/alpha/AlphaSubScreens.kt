@@ -1,5 +1,6 @@
 package com.example.ui.screens.alpha
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,10 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 
 enum class AlphaSubModule(val title: String, val subtitle: String, val icon: ImageVector, val accent: Color) {
     METASPLOIT("Metasploit Framework", "ALPHA Ω • Pentesting", Icons.Rounded.Security, Color(0xFF3B82F6)),
@@ -42,12 +46,16 @@ enum class AlphaSubModule(val title: String, val subtitle: String, val icon: Ima
 fun AlphaModuleDetailScreen(
     module: AlphaSubModule,
     onBack: () -> Unit,
-    onOpenTerminal: () -> Unit
+    onOpenTerminal: () -> Unit,
+    onExecuteCommand: suspend (String) -> String = { cmd -> "Ejecutado: $cmd" }
 ) {
-    var activeTab by remember { mutableStateOf(0) }
-    var consoleOutput by remember { mutableStateOf("[+] Módulo ${module.title} inicializado en proceso\n[+] Motor seguro conectado · Cero puertos abiertos\nalpha@alpha-omega:~$ ") }
+    BackHandler(onBack = onBack)
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableIntStateOf(0) }
+    var consoleOutput by remember { mutableStateOf("[+] Módulo ${module.title} inicializado en proceso\n[+] Puente aislado vía Terminal Universal Local · Cero puertos abiertos\nalpha@alpha-omega:~$ ") }
     var commandInput by remember { mutableStateOf("") }
     var actionStatus by remember { mutableStateOf("Listo para ejecutar tareas") }
+    var showCyberMentor by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = InfinityVoidBg,
@@ -61,7 +69,7 @@ fun AlphaModuleDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Volver", tint = InfinityGold)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = InfinityGold)
                     }
                 },
                 actions = {
@@ -120,8 +128,12 @@ fun AlphaModuleDetailScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = {
-                                    actionStatus = "Ejecutando escaneo rápido..."
-                                    consoleOutput += "\n[+] Ejecutando tarea en ${module.title}...\n[✓] Análisis completado con éxito."
+                                    actionStatus = "Ejecutando diagnóstico real..."
+                                    scope.launch {
+                                        val out = onExecuteCommand("uname && ifconfig")
+                                        consoleOutput += "\nalpha@alpha-omega:~$ uname && ifconfig\n$out"
+                                        actionStatus = "Diagnóstico completado"
+                                    }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = module.accent),
                                 modifier = Modifier.weight(1f)
@@ -141,6 +153,42 @@ fun AlphaModuleDetailScreen(
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = module.accent, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Limpiar", color = InfinityTextPrimary)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { showCyberMentor = !showCyberMentor },
+                            border = BorderStroke(1.dp, InfinityGold.copy(alpha = 0.6f)),
+                            modifier = Modifier.fillMaxWidth().testTag("alpha_cyber_mentor_toggle")
+                        ) {
+                            Icon(Icons.Rounded.Psychology, contentDescription = null, tint = InfinityGold, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (showCyberMentor) "Ocultar Alpha Cyber Mentor" else "Abrir Alpha Cyber Mentor (Guía Defensiva)",
+                                color = InfinityGold
+                            )
+                        }
+                        if (showCyberMentor) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                color = InfinityVoidBg,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, InfinityBorderGold.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(10.dp)) {
+                                    Text("Alpha Cyber Mentor · ${module.title}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InfinityGold)
+                                    Text(
+                                        text = mentorChecklistFor(module),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InfinityTextPrimary
+                                    )
+                                    Text(
+                                        text = "Puente aislado vía Terminal Universal Local · Prohibido acceso directo a preferencias/BD internas.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InfinityOnlineGreen
+                                    )
+                                }
                             }
                         }
                     }
@@ -228,9 +276,13 @@ fun AlphaModuleDetailScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
                                 onClick = {
-                                    if (commandInput.isNotBlank()) {
-                                        consoleOutput += "\nalpha@alpha-omega:~$ $commandInput\n[+] Ejecutando comando local en sandbox...\n[✓] Comando procesado."
+                                    val cmd = commandInput.trim()
+                                    if (cmd.isNotBlank()) {
                                         commandInput = ""
+                                        scope.launch {
+                                            val out = onExecuteCommand(cmd)
+                                            consoleOutput += "\nalpha@alpha-omega:~$ $cmd\n$out"
+                                        }
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = module.accent)
@@ -351,4 +403,12 @@ private fun InfoMetricCard(title: String, value: String, color: Color, modifier:
             Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+private fun mentorChecklistFor(module: AlphaSubModule): String = when (module) {
+    AlphaSubModule.OSINT -> "1. Verifica alcance autorizado y dominio público.\n2. Analiza registros DNS, cabeceras TLS y metadatos sin escaneo intrusivo.\n3. Exporta evidencia con hash en Cadena de Custodia."
+    AlphaSubModule.FORENSIK, AlphaSubModule.ANDROID_FORENSIC -> "1. Preserva el archivo original en modo solo-lectura.\n2. Calcula SHA-256 antes y después de extraer artefactos.\n3. Documenta marca temporal, ABI y versión Android en custodia."
+    AlphaSubModule.HYDRA, AlphaSubModule.PENTESTING, AlphaSubModule.METASPLOIT -> "1. Operación restringida a entorno de laboratorio propio autorizado.\n2. Verifica binarios reales en 'Verificación Binarios' antes de invocar comandos.\n3. Registra hallazgos y remediación recomendada."
+    AlphaSubModule.MALWARE, AlphaSubModule.REVERSE -> "1. Inspecciona firmas, permisos y strings en sandbox local sin ejecutar binarios.\n2. Revisa certificados de firma y hashes SHA-256.\n3. Envía reportes sanitizados al Orquestador."
+    else -> "1. Ejecuta únicamente comandos auditados por el puente aislado.\n2. Comprueba disponibilidad real de binarios en dispositivo.\n3. Registra evidencia verificable y sin secretos."
 }

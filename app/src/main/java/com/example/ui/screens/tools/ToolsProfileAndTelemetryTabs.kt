@@ -213,6 +213,33 @@ fun ToolsProfileAndUsbTab(
 
         item {
             ToolsSectionCard(title = "Escáner USB OTG / VID-PID en Vivo (UsbManager)", icon = Icons.Rounded.Usb) {
+                val usbStateLabel = when {
+                    usbDevices.isEmpty() -> "Desconectado"
+                    usbDevices.any { !it.hasPermission } -> "Requiere autorización"
+                    usbDevices.any { it.hasPermission && it.classifiedServiceMode.contains("Desconocido", ignoreCase = true) } -> "Identificando"
+                    usbDevices.any { it.hasPermission && it.interfaceCount <= 0 } -> "Error"
+                    usbDevices.any { it.hasPermission } -> "Listo"
+                    else -> "Reconocido"
+                }
+                val usbStateColor = when (usbStateLabel) {
+                    "Listo", "Reconocido", "Conectado" -> InfinityOnlineGreen
+                    "Requiere autorización", "Identificando", "Ejecutando" -> InfinityWarningAmber
+                    "Error" -> InfinityErrorRed
+                    else -> cs.onSurfaceVariant
+                }
+                Surface(
+                    color = usbStateColor.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, usbStateColor.copy(alpha = 0.6f)),
+                    modifier = Modifier.testTag("tools_usb_state_badge")
+                ) {
+                    Text(
+                        text = "Estado USB OTG: $usbStateLabel · Ciclo: Desconectado → Conectado → Identificando → Reconocido → Autorización → Listo → Ejecutando → Error",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = usbStateColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

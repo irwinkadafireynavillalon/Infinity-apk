@@ -58,21 +58,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.connections.UniversalConnectionRecord
 import com.example.data.local.DeviceDiagnostics
 import com.example.data.local.InfinitySettings
 import com.example.data.local.ServerConnectorEntity
 import com.example.data.local.StudioFileEntity
+import com.example.data.rmee.RmeeSnapshot
 import com.example.domain.model.MotorCentralCatalog
 import com.example.ui.TerminalEntry
 import com.example.ui.theme.InfinityBorderGold
@@ -238,6 +242,12 @@ fun ToolsWorkshopScreen(
 
             items(MotorCentralCatalog.ggufModels, key = { it.fileName }) { spec ->
                 val isSelected = settings.activeLocalModel == spec.fileName
+                val isInstalled = diagnostics?.installedGgufFiles?.any { it.equals(spec.fileName, ignoreCase = true) } == true
+                val stateLabel = when {
+                    isSelected && isInstalled -> "En RAM"
+                    isInstalled -> "Instalado"
+                    else -> "Especificado"
+                }
                 Surface(
                     color = if (isSelected) InfinitySurfaceCard else InfinitySurfaceDark,
                     shape = RoundedCornerShape(14.dp),
@@ -252,11 +262,25 @@ fun ToolsWorkshopScreen(
                         modifier = Modifier.padding(14.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = spec.fileName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = InfinityGold
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = spec.fileName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = InfinityGold,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    color = (if (isInstalled) InfinityOnlineGreen else InfinityGold).copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = stateLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isInstalled) InfinityOnlineGreen else InfinityGold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = spec.role,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -406,17 +430,31 @@ fun ServerConnectorsScreen(
     connectors: List<ServerConnectorEntity>,
     onToggleConnector: (ServerConnectorEntity) -> Unit,
     onUpdateConnector: (ServerConnectorEntity, String, String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    universalConnections: List<UniversalConnectionRecord> = emptyList(),
+    rmeeSnapshot: RmeeSnapshot? = null,
+    onToggleUniversalConnection: (String) -> Unit = {},
+    onExportRayosX: () -> String = { "{}" }
 ) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
     var editingConnector by remember { mutableStateOf<ServerConnectorEntity?>(null) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf(
+        "Perfiles de Conexión",
+        "Sincronización & Despliegue",
+        "Diagnóstico & Endpoint",
+        "Secretos Enmascarados"
+    )
+    var diagnosticResult by remember { mutableStateOf("Toca 'Validar Endpoints' para inspeccionar rutas MCP registradas.") }
+    var exportedRayosNotice by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = InfinityVoidBg,
         topBar = {
             ModuleTopBar(
-                title = "Servidor · Conectores MCP & Skills",
-                subtitle = "GitHub, Cloud, Copilot, Codex, Claude, ChatGPT, Supabase, Antigravity",
+                title = "MCP SKILLS · Conectores & Despliegue",
+                subtitle = "Antes: Servidor · GitHub, Cloud, IA, Supabase, perfiles y secretos",
                 onBack = onBack
             )
         }
@@ -429,54 +467,173 @@ fun ServerConnectorsScreen(
                 .padding(innerPadding)
                 .navigationBarsPadding()
         ) {
-            items(connectors, key = { it.id }) { connector ->
-                Surface(
-                    color = InfinitySurfaceDark,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (connector.isEnabled) InfinityBorderGold.copy(alpha = 0.6f) else InfinityBorderSubtle
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { editingConnector = connector }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SettingsEthernet,
-                            contentDescription = null,
-                            tint = if (connector.isEnabled) InfinityGold else InfinityTextSecondary
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(tabs.size) { index ->
+                        val selected = selectedTab == index
+                        Surface(
+                            color = if (selected) InfinityGold else InfinitySurfaceElevated,
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, if (selected) InfinityGold else InfinityBorderSubtle),
+                            modifier = Modifier.clickable { selectedTab = index }.testTag("mcpskills_tab_$index")
+                        ) {
                             Text(
-                                text = "${connector.name} · ${connector.category}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = InfinityTextPrimary
-                            )
-                            Text(
-                                text = connector.mcpEndpoint,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityGold
-                            )
-                            Text(
-                                text = "Skills: ${connector.skillsSummary}",
+                                text = tabs[index],
                                 style = MaterialTheme.typography.labelMedium,
-                                color = InfinityTextSecondary
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) InfinityOnGold else InfinityTextPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
-                        Switch(
-                            checked = connector.isEnabled,
-                            onCheckedChange = { onToggleConnector(connector) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = InfinityOnGold,
-                                checkedTrackColor = InfinityGold
-                            )
-                        )
+                    }
+                }
+            }
+
+            when (selectedTab) {
+                0 -> {
+                    items(connectors, key = { it.id }) { connector ->
+                        Surface(
+                            color = InfinitySurfaceDark,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (connector.isEnabled) InfinityBorderGold.copy(alpha = 0.6f) else InfinityBorderSubtle
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { editingConnector = connector }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SettingsEthernet,
+                                    contentDescription = null,
+                                    tint = if (connector.isEnabled) InfinityGold else InfinityTextSecondary
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${connector.name} · ${connector.category}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = InfinityTextPrimary
+                                    )
+                                    Text(
+                                        text = connector.mcpEndpoint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InfinityGold
+                                    )
+                                    Text(
+                                        text = "Skills: ${connector.skillsSummary}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = InfinityTextSecondary
+                                    )
+                                }
+                                Switch(
+                                    checked = connector.isEnabled,
+                                    onCheckedChange = { onToggleConnector(connector) },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = InfinityOnGold,
+                                        checkedTrackColor = InfinityGold
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    item {
+                        Surface(
+                            color = InfinitySurfaceDark,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, InfinityBorderGold.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                                Text("Sincronización & Despliegue Honesto", style = MaterialTheme.typography.titleMedium, color = InfinityGold)
+                                Text(
+                                    "Aquí puedes revisar los puentes de despliegue y el estado real en RMEE. Ningún conector simula sincronización en la nube cuando falta provisión o red.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityTextSecondary
+                                )
+                                val comps = rmeeSnapshot?.components.orEmpty()
+                                comps.take(6).forEach { comp ->
+                                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Text(comp.name, style = MaterialTheme.typography.bodySmall, color = InfinityTextPrimary, modifier = Modifier.weight(1f))
+                                        Text(comp.state.label, style = MaterialTheme.typography.labelSmall, color = InfinityOnlineGreen)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                2 -> {
+                    item {
+                        Surface(
+                            color = InfinitySurfaceDark,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, InfinityBorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                                Text("Diagnóstico de Endpoints MCP", style = MaterialTheme.typography.titleMedium, color = InfinityGold)
+                                Button(
+                                    onClick = {
+                                        val enabledCount = connectors.count { it.isEnabled }
+                                        val validRoutes = connectors.count { it.mcpEndpoint.startsWith("https://") || it.mcpEndpoint.startsWith("mcp://") || it.mcpEndpoint.startsWith("local://") }
+                                        diagnosticResult = "Conectores activos: $enabledCount / ${connectors.size}\nEndpoints con esquema válido: $validRoutes / ${connectors.size}\nMotor local: en proceso (0 puertos localhost)"
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = InfinityGold, contentColor = InfinityOnGold),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Validar Endpoints")
+                                }
+                                Text(diagnosticResult, style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily), color = InfinityOnlineGreen)
+                            }
+                        }
+                    }
+                }
+                3 -> {
+                    item {
+                        Surface(
+                            color = InfinitySurfaceDark,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, InfinityBorderGold.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                                Text("Secretos Enmascarados & Exportación RMEE", style = MaterialTheme.typography.titleMedium, color = InfinityGold)
+                                Text("Las llaves, tokens y cookies siempre se omiten o enmascaran antes de exportar el JSON Rayos X.", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+                                universalConnections.forEach { conn ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${conn.name} (${conn.authType.label})", style = MaterialTheme.typography.labelLarge, color = InfinityTextPrimary)
+                                            Text("Hint: ${conn.maskedSecretHint}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = InfinityGold)
+                                        }
+                                        Switch(checked = conn.isConnected, onCheckedChange = { onToggleUniversalConnection(conn.id) })
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        val json = onExportRayosX()
+                                        val outFile = java.io.File(context.filesDir, "motor_central/rayos_x_export.json").apply {
+                                            parentFile?.mkdirs()
+                                            writeText(json, Charsets.UTF_8)
+                                        }
+                                        exportedRayosNotice = "Exportado sanitizado (${outFile.length()} bytes) en motor_central/rayos_x_export.json"
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = InfinityGold, contentColor = InfinityOnGold),
+                                    modifier = Modifier.fillMaxWidth().testTag("mcpskills_export_rayosx_button")
+                                ) {
+                                    Text("Generar JSON Rayos X Sanitizado")
+                                }
+                                if (exportedRayosNotice != null) {
+                                    Text(exportedRayosNotice!!, style = MaterialTheme.typography.labelSmall, color = InfinityOnlineGreen)
+                                }
+                            }
+                        }
                     }
                 }
             }

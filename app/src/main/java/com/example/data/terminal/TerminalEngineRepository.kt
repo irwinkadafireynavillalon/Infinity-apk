@@ -221,7 +221,7 @@ class TerminalEngineRepository(private val context: Context) {
             "pwd" -> TerminalExecResult(listOf(currentDir.absolutePath), currentDirPath)
 
             "cd" -> {
-                val targetArg = parts.getOrNull(1) ?: homeDir.absolutePath
+                val targetArg = parts.getOrNull(1)?.trim('"', '\'') ?: homeDir.absolutePath
                 val target = when {
                     targetArg == "~" -> homeDir
                     targetArg == "\$PREFIX" -> prefixDir
@@ -240,7 +240,7 @@ class TerminalEngineRepository(private val context: Context) {
             }
 
             "ls" -> {
-                val targetArg = parts.getOrNull(1)?.takeIf { !it.startsWith("-") }
+                val targetArg = parts.getOrNull(1)?.takeIf { !it.startsWith("-") }?.trim('"', '\'')
                 val dir = if (targetArg == null) currentDir else File(currentDir, targetArg)
                 if (!dir.exists() || !dir.isDirectory) {
                     TerminalExecResult(listOf("\u001B[31mls: no encontrado: ${dir.name}\u001B[0m"), currentDirPath)
@@ -254,14 +254,14 @@ class TerminalEngineRepository(private val context: Context) {
             }
 
             "mkdir" -> {
-                val name = parts.getOrNull(1) ?: return TerminalExecResult(listOf("Uso: mkdir <carpeta>"), currentDirPath)
+                val name = parts.getOrNull(1)?.trim('"', '\'') ?: return TerminalExecResult(listOf("Uso: mkdir <carpeta>"), currentDirPath)
                 val target = File(currentDir, name)
                 target.mkdirs()
                 TerminalExecResult(listOf("\u001B[32mDirectorio creado:\u001B[0m ${target.name}/"), currentDirPath)
             }
 
             "touch" -> {
-                val name = parts.getOrNull(1) ?: return TerminalExecResult(listOf("Uso: touch <archivo>"), currentDirPath)
+                val name = parts.getOrNull(1)?.trim('"', '\'') ?: return TerminalExecResult(listOf("Uso: touch <archivo>"), currentDirPath)
                 val target = File(currentDir, name)
                 target.parentFile?.mkdirs()
                 if (!target.exists()) target.createNewFile()
@@ -269,7 +269,7 @@ class TerminalEngineRepository(private val context: Context) {
             }
 
             "cat" -> {
-                val name = parts.getOrNull(1) ?: return TerminalExecResult(listOf("Uso: cat <archivo>"), currentDirPath)
+                val name = parts.getOrNull(1)?.trim('"', '\'') ?: return TerminalExecResult(listOf("Uso: cat <archivo>"), currentDirPath)
                 val target = File(currentDir, name)
                 if (!target.exists() || target.isDirectory) {
                     TerminalExecResult(listOf("\u001B[31mcat: archivo no encontrado: $name\u001B[0m"), currentDirPath)
@@ -279,7 +279,7 @@ class TerminalEngineRepository(private val context: Context) {
             }
 
             "rm" -> {
-                val name = parts.lastOrNull()?.takeIf { !it.startsWith("-") }
+                val name = parts.lastOrNull()?.takeIf { !it.startsWith("-") }?.trim('"', '\'')
                     ?: return TerminalExecResult(listOf("Uso: rm <archivo>"), currentDirPath)
                 val target = File(currentDir, name)
                 if (!target.exists()) {

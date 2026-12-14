@@ -7,9 +7,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.AssistantRuleEntity
 import com.example.data.local.AssistantSkillEntity
@@ -29,15 +26,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.security.KeyStore
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 
 class AssistantCoreEngine(
     private val context: Context,
@@ -411,8 +404,7 @@ class AssistantCoreEngine(
         destUri: Uri,
         session: ChatSessionEntity,
         messages: List<ChatMessageEntity>,
-        format: String,
-        encryptWithKeystore: Boolean
+        format: String
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale("es", "MX"))
@@ -463,55 +455,15 @@ class AssistantCoreEngine(
                 }
             }
 
-            val finalBytes = if (encryptWithKeystore) {
-                encryptWithAndroidKeyStore(rawContent).toByteArray(Charsets.UTF_8)
-            } else {
-                rawContent.toByteArray(Charsets.UTF_8)
-            }
-
+            val finalBytes = rawContent.toByteArray(Charsets.UTF_8)
             context.contentResolver.openOutputStream(destUri)?.use { out ->
                 out.write(finalBytes)
             } ?: return@withContext Result.failure(IllegalStateException("No se pudo abrir destino para exportar"))
 
-            val label = if (encryptWithKeystore) {
-                "Exportado y cifrado con Android Keystore AES-256-GCM"
-            } else {
-                "Sesión exportada correctamente (.$format)"
-            }
-            Result.success(label)
+            Result.success("Sesión exportada correctamente (.$format)")
         } catch (e: Exception) {
             Result.failure(e)
         }
-    }
-
-    private fun encryptWithAndroidKeyStore(plainText: String): String {
-        val alias = "infinity_vault_aes"
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val secretKey: SecretKey = if (keyStore.containsAlias(alias)) {
-            (keyStore.getEntry(alias, null) as KeyStore.SecretKeyEntry).secretKey
-        } else {
-            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            val spec = KeyGenParameterSpec.Builder(
-                alias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            keyGenerator.init(spec)
-            keyGenerator.generateKey()
-        }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-        return JSONObject().apply {
-            put("format", "INFINITY_ENCRYPTED_CHAT_V1")
-            put("cipher", "AES/GCM/NoPadding")
-            put("keystoreAlias", alias)
-            put("ivBase64", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            put("ciphertextBase64", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-        }.toString(2)
     }
 
     private fun computeFileSha256(file: File): String {

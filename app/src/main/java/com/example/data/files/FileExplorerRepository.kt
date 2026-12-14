@@ -47,8 +47,10 @@ class FileExplorerRepository(private val context: Context) {
     fun getBookmarks(): List<FileBookmark> {
         val sdcard = Environment.getExternalStorageDirectory()?.absolutePath ?: "/storage/emulated/0"
         val downloads = File(sdcard, "Download").absolutePath
+        val vaultIsolated = File(context.filesDir, "vault").apply { mkdirs() }.absolutePath
         return listOf(
             FileBookmark("sandbox", "Infinity filesDir", context.filesDir.absolutePath, false),
+            FileBookmark("vault_isolated", "Bóveda", vaultIsolated, false),
             FileBookmark("apks", "APKs Sistema", File(context.filesDir, "system_apks").absolutePath, false),
             FileBookmark("vault", "Bóveda Taller", File(context.filesDir, "tools_vault").absolutePath, false),
             FileBookmark("studio", "Studio Workspace", File(context.filesDir, "studio_workspace").absolutePath, false),
@@ -992,5 +994,46 @@ class FileExplorerRepository(private val context: Context) {
         return "$special${trio(1)}${trio(4)}${trio(7)}"
     }
 
+    suspend fun findDuplicatesInDirectory(dirPath: String): List<DuplicateFileGroup> = withContext(Dispatchers.IO) {
+        val root = File(dirPath)
+        if (!root.exists() || !root.isDirectory || !root.canRead()) return@withContext emptyList()
+        val files = root.walkTopDown()
+            .maxDepth(4)
+            .filter { it.isFile && it.canRead() && it.length() > 0L && it.length() <= 64L * 1024L * 1024L }
+            .take(1200)
+            .toList()
+        val sameSizeGroups = files.groupBy { it.length() }.filterValues { it.size >= 2 }
+        val result = mutableListOf<DuplicateFileGroup>()
+        sameSizeGroups.forEach { (size, group) ->
+            val byHash = group.mapNotNull { file ->
+                val sha = runCatching { computeSha256Quick(file) }.getOrNull()
+                if (sha != null) sha to file.absolutePath else null
+            }.groupBy({ it.first }, { it.second }).filterValues { it.size >= 2 }
+            byHash.forEach { (sha, paths) ->
+                result.add(DuplicateFileGroup(sha256 = sha, sizeBytes = size, paths = paths.sorted()))
+            }
+        }
+        result.sortedByDescending { it.sizeBytes * it.paths.size }
+    }
+
+    private fun computeSha256Quick(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(16384)
+        BufferedInputStream(FileInputStream(file)).use { input ->
+            var r = input.read(buf)
+            while (r != -1) {
+                digest.update(buf, 0, r)
+                r = input.read(buf)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun escapePath(p: String): String = p.replace("\"", "\\\"")
 }
+
+data class DuplicateFileGroup(
+    val sha256: String,
+    val sizeBytes: Long,
+    val paths: List<String>
+)

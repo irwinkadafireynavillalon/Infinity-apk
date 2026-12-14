@@ -62,10 +62,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.connections.ConnectionAuthType
+import com.example.data.connections.UniversalConnectionRecord
 import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.AssistantRuleEntity
 import com.example.data.local.AssistantSkillEntity
 import com.example.data.local.InfinitySettings
+import com.example.data.orchestrator.CacheQuotaSnapshot
+import com.example.data.orchestrator.SpecialistModelSpec
+import com.example.data.orchestrator.TaskContinuityEntry
+import com.example.data.orchestrator.TaskContinuityStatus
+import com.example.data.rmee.RmeeSnapshot
 import com.example.domain.model.AssistantSpecialtyProfile
 import com.example.domain.model.OnDeviceModelEntry
 import com.example.ui.theme.InfinityBorderGold
@@ -77,6 +84,7 @@ import com.example.ui.theme.InfinitySurfaceCard
 import com.example.ui.theme.InfinitySurfaceElevated
 import com.example.ui.theme.InfinityTextPrimary
 import com.example.ui.theme.InfinityTextSecondary
+import com.example.ui.theme.InfinityWarningAmber
 import com.example.ui.theme.MonoFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -100,10 +108,22 @@ fun AssistantWorkbenchSheet(
     onSelectModel: (OnDeviceModelEntry) -> Unit,
     onDeleteModel: (OnDeviceModelEntry) -> Unit,
     onUpdateInference: (Int, Int, Int, Float, Float, String, String) -> Unit,
-    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit
+    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit,
+    onUpdateTtsSettings: (String?, Float?, Float?, Float?) -> Unit = { _, _, _, _ -> },
+    onUpdateBubbleSettings: (String?, Float?, Float?, Float?, Boolean?) -> Unit = { _, _, _, _, _ -> },
+    universalConnections: List<UniversalConnectionRecord> = emptyList(),
+    continuityQueue: List<TaskContinuityEntry> = emptyList(),
+    specialistPool: List<SpecialistModelSpec> = emptyList(),
+    cacheQuota: CacheQuotaSnapshot = CacheQuotaSnapshot(0L, 1024L * 1024L * 1024L, 0L, 3L * 1024L * 1024L * 1024L),
+    rmeeSnapshot: RmeeSnapshot? = null,
+    onUpsertConnection: (String?, String, String, ConnectionAuthType, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onToggleConnection: (String) -> Unit = {},
+    onResumeContinuity: () -> Unit = {},
+    onClearCompletedContinuity: () -> Unit = {},
+    onRunEvolutionAudit: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Perfiles", "Memoria", "Skills MCP", "Modelos IA", "Voz & HUD")
+    val tabs = listOf("Perfiles", "Memoria", "Skills MCP", "Modelos IA", "Voz & HUD", "Conexiones", "Continuidad")
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportModel(uri)
     }
@@ -127,7 +147,7 @@ fun AssistantWorkbenchSheet(
                 color = InfinityGold
             )
             Text(
-                text = "Perfiles, memoria persistente, guardia de reglas, Skills MCP en proceso y modelos locales",
+                text = "Perfiles, memoria persistente, reglas, Skills MCP, modelos locales, conexiones y RMEE",
                 style = MaterialTheme.typography.bodySmall,
                 color = InfinityTextSecondary
             )
@@ -181,7 +201,23 @@ fun AssistantWorkbenchSheet(
                 )
                 4 -> VoiceAndBubbleTab(
                     settings = settings,
-                    onUpdateAssistantPrefs = onUpdateAssistantPrefs
+                    onUpdateAssistantPrefs = onUpdateAssistantPrefs,
+                    onUpdateTtsSettings = onUpdateTtsSettings,
+                    onUpdateBubbleSettings = onUpdateBubbleSettings
+                )
+                5 -> UniversalConnectionsTab(
+                    connections = universalConnections,
+                    onUpsertConnection = onUpsertConnection,
+                    onToggleConnection = onToggleConnection
+                )
+                6 -> ContinuityAndRmeeTab(
+                    continuityQueue = continuityQueue,
+                    specialistPool = specialistPool,
+                    cacheQuota = cacheQuota,
+                    rmeeSnapshot = rmeeSnapshot,
+                    onResumeContinuity = onResumeContinuity,
+                    onClearCompletedContinuity = onClearCompletedContinuity,
+                    onRunEvolutionAudit = onRunEvolutionAudit
                 )
             }
         }
@@ -517,36 +553,280 @@ private fun ModelsAndParamsTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VoiceAndBubbleTab(
     settings: InfinitySettings,
-    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit
+    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit,
+    onUpdateTtsSettings: (String?, Float?, Float?, Float?) -> Unit,
+    onUpdateBubbleSettings: (String?, Float?, Float?, Float?, Boolean?) -> Unit
 ) {
     var opacity by remember(settings.assistantBubbleOpacity) { mutableFloatStateOf(settings.assistantBubbleOpacity) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 24.dp)) {
-        Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = InfinityGold)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Modo Manos Libres", style = MaterialTheme.typography.labelLarge, color = InfinityTextPrimary)
-                    Text("Lee respuestas automáticamente por TTS y relanza dictado por turno", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+    var bubbleSize by remember(settings.bubbleSizeDp) { mutableFloatStateOf(settings.bubbleSizeDp) }
+    var bubbleGlow by remember(settings.bubbleGlowIntensity) { mutableFloatStateOf(settings.bubbleGlowIntensity) }
+    var bubbleY by remember(settings.bubbleYFraction) { mutableFloatStateOf(settings.bubbleYFraction) }
+    var pitch by remember(settings.ttsPitch) { mutableFloatStateOf(settings.ttsPitch) }
+    var rate by remember(settings.ttsRate) { mutableFloatStateOf(settings.ttsRate) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = InfinityGold)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Modo Manos Libres", style = MaterialTheme.typography.labelLarge, color = InfinityTextPrimary)
+                            Text("Lee respuestas automáticamente por TTS y relanza dictado por turno", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+                        }
+                        Switch(checked = settings.assistantHandsFree, onCheckedChange = { onUpdateAssistantPrefs(null, it, null, null) })
+                    }
+
+                    HorizontalDivider(color = InfinityBorderSubtle)
+                    Text("Idioma / Voz del Sintetizador TTS", style = MaterialTheme.typography.labelMedium, color = InfinityGold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("es-MX" to "Español (MX)", "es-ES" to "Español (ES)", "en-US" to "English (US)", "en-GB" to "English (UK)").forEach { (tag, label) ->
+                            FilterChip(
+                                selected = settings.ttsLocaleTag.equals(tag, ignoreCase = true),
+                                onClick = { onUpdateTtsSettings(tag, null, null, null) },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    Text("Tono de Voz: ${"%.2f".format(pitch)}x", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = pitch,
+                        onValueChange = { pitch = it },
+                        onValueChangeFinished = { onUpdateTtsSettings(null, pitch, null, null) },
+                        valueRange = 0.65f..1.5f
+                    )
+
+                    Text("Velocidad de Lectura: ${"%.2f".format(rate)}x", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = rate,
+                        onValueChange = { rate = it },
+                        onValueChangeFinished = { onUpdateTtsSettings(null, null, rate, null) },
+                        valueRange = 0.65f..1.75f
+                    )
                 }
-                Switch(checked = settings.assistantHandsFree, onCheckedChange = { onUpdateAssistantPrefs(null, it, null, null) })
             }
         }
-        Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Text("Burbuja Flotante Infinity · Opacidad ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = InfinityGold)
-                Slider(
-                    value = opacity,
-                    onValueChange = { opacity = it },
-                    onValueChangeFinished = { onUpdateAssistantPrefs(null, null, opacity, null) },
-                    valueRange = 0.45f..1.0f
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ajuste magnético a bordes", style = MaterialTheme.typography.bodyMedium, color = InfinityTextPrimary)
-                    Switch(checked = settings.assistantBubbleMagneticSnap, onCheckedChange = { onUpdateAssistantPrefs(null, null, null, it) })
+
+        item {
+            Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("Burbuja Flotante & Contorno Dorado", style = MaterialTheme.typography.labelLarge, color = InfinityGold)
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ocultar burbuja lateral", style = MaterialTheme.typography.bodyMedium, color = InfinityTextPrimary)
+                        Switch(
+                            checked = settings.bubbleHidden,
+                            onCheckedChange = { onUpdateBubbleSettings(null, null, null, null, it) }
+                        )
+                    }
+
+                    Text("Borde lateral de acoplamiento", style = MaterialTheme.typography.labelMedium, color = InfinityTextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("left" to "Borde Izquierdo", "right" to "Borde Derecho").forEach { (sideKey, label) ->
+                            FilterChip(
+                                selected = settings.bubbleSide == sideKey,
+                                onClick = { onUpdateBubbleSettings(sideKey, null, null, null, false) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    Text("Opacidad: ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = opacity,
+                        onValueChange = { opacity = it },
+                        onValueChangeFinished = { onUpdateAssistantPrefs(null, null, opacity, null) },
+                        valueRange = 0.45f..1.0f
+                    )
+
+                    Text("Tamaño de burbuja / barra: ${bubbleSize.toInt()} dp", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = bubbleSize,
+                        onValueChange = { bubbleSize = it },
+                        onValueChangeFinished = { onUpdateBubbleSettings(null, null, bubbleSize, null, null) },
+                        valueRange = 42f..70f
+                    )
+
+                    Text("Intensidad de luz dorada: ${(bubbleGlow * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = bubbleGlow,
+                        onValueChange = { bubbleGlow = it },
+                        onValueChangeFinished = { onUpdateBubbleSettings(null, null, null, bubbleGlow, null) },
+                        valueRange = 0.25f..1.0f
+                    )
+
+                    Text("Altura vertical: ${(bubbleY * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    Slider(
+                        value = bubbleY,
+                        onValueChange = { bubbleY = it },
+                        onValueChangeFinished = { onUpdateBubbleSettings(null, bubbleY, null, null, null) },
+                        valueRange = 0.1f..0.82f
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Auto-ocultamiento y acoplamiento al borde", style = MaterialTheme.typography.bodyMedium, color = InfinityTextPrimary)
+                        Switch(checked = settings.assistantBubbleMagneticSnap, onCheckedChange = { onUpdateAssistantPrefs(null, null, null, it) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UniversalConnectionsTab(
+    connections: List<UniversalConnectionRecord>,
+    onUpsertConnection: (String?, String, String, ConnectionAuthType, String, String, Boolean) -> Unit,
+    onToggleConnection: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var secret by remember { mutableStateOf("") }
+    var authType by remember { mutableStateOf(ConnectionAuthType.API_KEY) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Text("Centro de Conexiones Universales", style = MaterialTheme.typography.titleSmall, color = InfinityGold)
+            Text("Los secretos nunca se guardan en texto plano en prompts ni logs; se muestran enmascarados.", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+        }
+        items(connections, key = { it.id }) { conn ->
+            Surface(
+                color = InfinitySurfaceCard,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (conn.isConnected) InfinityBorderGold else InfinityBorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("${conn.name} · [${conn.category}]", style = MaterialTheme.typography.labelLarge, color = InfinityTextPrimary)
+                        Text("${conn.authType.label} · ${conn.endpointOrTarget}", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+                        Text("Credencial: ${conn.maskedSecretHint}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = InfinityGold)
+                    }
+                    Switch(checked = conn.isConnected, onCheckedChange = { onToggleConnection(conn.id) })
+                }
+            }
+        }
+        item {
+            HorizontalDivider(color = InfinityBorderSubtle)
+            Text("Registrar Conexión", style = MaterialTheme.typography.titleSmall, color = InfinityGold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ConnectionAuthType.entries.forEach { mode ->
+                    FilterChip(
+                        selected = authType == mode,
+                        onClick = { authType = mode },
+                        label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre del servicio / MCP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("Endpoint / Target / SDK") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(value = secret, onValueChange = { secret = it }, label = { Text("Token / Key (se enmascara)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(modifier = Modifier.height(6.dp))
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onUpsertConnection(null, name, "MCP", authType, target, secret, true)
+                        name = ""; target = ""; secret = ""
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = InfinityGold, contentColor = InfinityOnGold),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Guardar Conexión Segura")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinuityAndRmeeTab(
+    continuityQueue: List<TaskContinuityEntry>,
+    specialistPool: List<SpecialistModelSpec>,
+    cacheQuota: CacheQuotaSnapshot,
+    rmeeSnapshot: RmeeSnapshot?,
+    onResumeContinuity: () -> Unit,
+    onClearCompletedContinuity: () -> Unit,
+    onRunEvolutionAudit: () -> Unit
+) {
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderGold.copy(alpha = 0.5f))) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
+                    Text("Cuotas de Almacenamiento & RMEE", style = MaterialTheme.typography.labelLarge, color = InfinityGold, fontWeight = FontWeight.Bold)
+                    Text("Caché persistente local: ${cacheQuota.cacheUsedMb} MB / 1024 MB (límite 1 GB)", style = MaterialTheme.typography.bodySmall, color = InfinityTextPrimary)
+                    Text("Respaldo / Builds: ${cacheQuota.backupUsedMb} MB / 3072 MB (límite 3 GB)", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+                    Text("Esquema RMEE activo: ${rmeeSnapshot?.schemaVersion ?: "RMEE-v10.2"} · Componentes: ${rmeeSnapshot?.components?.size ?: 0}", style = MaterialTheme.typography.labelSmall, color = InfinityOnlineGreen)
+                    OutlinedButton(onClick = onRunEvolutionAudit, border = BorderStroke(1.dp, InfinityGold), modifier = Modifier.fillMaxWidth()) {
+                        Text("Registrar Revisión Evolution (Ciclo 3 días)", color = InfinityGold)
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("Cola de Continuidad Online+Offline (${continuityQueue.size})", style = MaterialTheme.typography.titleSmall, color = InfinityGold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onResumeContinuity, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text("Reanudar", style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (continuityQueue.any { it.status == TaskContinuityStatus.RESUMED_ONLINE }) {
+                        OutlinedButton(onClick = onClearCompletedContinuity, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                            Text("Limpiar", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (continuityQueue.isEmpty()) {
+            item {
+                Text("Sin subtareas en espera de red. Si pierdes internet durante una petición remota, se guardará aquí con checkpoint idempotente.", style = MaterialTheme.typography.bodySmall, color = InfinityTextSecondary)
+            }
+        } else {
+            items(continuityQueue, key = { it.id }) { entry ->
+                Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text(entry.specialtyCategory.label, style = MaterialTheme.typography.labelMedium, color = InfinityGold, fontWeight = FontWeight.Bold)
+                            Text(
+                                entry.status.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (entry.status == TaskContinuityStatus.PENDING_CONNECTIVITY) InfinityWarningAmber else InfinityOnlineGreen
+                            )
+                        }
+                        Text(entry.promptSummary, style = MaterialTheme.typography.bodySmall, color = InfinityTextPrimary)
+                        Text("Checkpoint: ${entry.checkpointStep} · Key ${entry.idempotencyKey.take(10)}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = InfinityTextSecondary)
+                    }
+                }
+            }
+        }
+
+        item {
+            HorizontalDivider(color = InfinityBorderSubtle)
+            Text("Pool de Modelos por Especialidad (v10)", style = MaterialTheme.typography.titleSmall, color = InfinityGold)
+        }
+        items(specialistPool, key = { it.id }) { spec ->
+            Surface(color = InfinitySurfaceCard, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, InfinityBorderSubtle)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(spec.displayName, style = MaterialTheme.typography.labelMedium, color = InfinityTextPrimary, fontWeight = FontWeight.Bold)
+                        Text("${spec.category.label} · ~${spec.approxSizeMb} MB (${spec.formatLabel})", style = MaterialTheme.typography.labelSmall, color = InfinityTextSecondary)
+                    }
+                    Text(
+                        text = spec.stateLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (spec.stateLabel == "En RAM" || spec.stateLabel == "Instalado") InfinityOnlineGreen else InfinityWarningAmber
+                    )
                 }
             }
         }

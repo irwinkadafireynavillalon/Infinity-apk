@@ -55,7 +55,11 @@ enum class CoreModuleId(
     FILES("files", "Archivo", "Explorador dual, compresor, POSIX, Hex y visores"),
     BROWSER("browser", "Navegador", "Portal Web privado, AdBlock, DevTools y descargas"),
     TERMINAL("terminal", "Terminal local", "Ejecutor seguro en proceso sobre filesDir"),
-    SERVER("server", "Servidor · MCP & Skills", "Conectores GitHub, Cloud, IA y Supabase"),
+    SERVER("server", "MCP SKILLS", "Conectores MCP, despliegue, perfiles y secretos"),
+    SECURITY("security", "Seguridad", "Escudo de red, APN/VPN/DNS, bóveda y auditoría"),
+    MEDIA("media", "Media (Multimedia)", "Reproductor MX, Spotify bridge, EXIF y grabadora"),
+    PORTAL("portal", "Portal", "Hub de repositorios, APKs locales, servidor y constructor"),
+    AUTOMATION("automation", "Automatización", "Constructor de flujos y reglas automáticas"),
     ALPHA("alpha", "Alpha Ω", "Laboratorio digital de investigación, análisis y ciberseguridad")
 }
 

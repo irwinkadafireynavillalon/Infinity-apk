@@ -36,10 +36,16 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,7 +105,10 @@ fun InfinityDrawerContent(
     onSelectSession: (String) -> Unit,
     onDeleteSession: (String) -> Unit,
     onNavigateModule: (CoreModuleId) -> Unit,
-    onOpenSettings: () -> Unit
+    onShareApp: () -> Unit = {},
+    onOpenPermissionAudit: () -> Unit = {},
+    onOpenSettings: () -> Unit,
+    activeOpenModules: List<CoreModuleId> = listOf(CoreModuleId.CHATBOT)
 ) {
     var modulesExpanded by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
@@ -333,6 +342,10 @@ fun InfinityDrawerContent(
                                     CoreModuleId.BROWSER -> settings.moduleBrowserOnline
                                     CoreModuleId.TERMINAL -> settings.moduleTerminalOnline
                                     CoreModuleId.SERVER -> settings.moduleServerOnline
+                                    CoreModuleId.SECURITY -> settings.moduleSecurityOnline
+                                    CoreModuleId.MEDIA -> settings.moduleMediaOnline
+                                    CoreModuleId.PORTAL -> settings.modulePortalOnline
+                                    CoreModuleId.AUTOMATION -> settings.moduleAutomationOnline
                                     CoreModuleId.ALPHA -> true
                                 }
                                 DrawerModuleRow(
@@ -340,6 +353,7 @@ fun InfinityDrawerContent(
                                     icon = moduleIcon(module),
                                     isOnline = isOnline,
                                     isSelected = currentRoute == module.route,
+                                    isInActiveWindow = module in activeOpenModules,
                                     onClick = { onNavigateModule(module) }
                                 )
                             }
@@ -351,6 +365,34 @@ fun InfinityDrawerContent(
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = InfinityBorderSubtle)
             Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenPermissionAudit)
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .testTag("drawer_permission_audit_button")
+            ) {
+                Icon(Icons.Rounded.Security, contentDescription = "Auditoría de Permisos", tint = InfinityGold, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("Centro de Permisos (Play Audit)", style = MaterialTheme.typography.titleSmall, color = InfinityTextPrimary)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onShareApp)
+                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .testTag("drawer_share_app_button")
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = "Compartir aplicación", tint = InfinityGold, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("Compartir aplicación (APK / Link)", style = MaterialTheme.typography.titleSmall, color = InfinityTextPrimary)
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -375,6 +417,7 @@ private fun DrawerModuleRow(
     icon: ImageVector,
     isOnline: Boolean,
     isSelected: Boolean,
+    isInActiveWindow: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -397,7 +440,15 @@ private fun DrawerModuleRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        if (isInActiveWindow) {
+            Text(
+                text = "•",
+                style = MaterialTheme.typography.labelLarge,
+                color = InfinityGold,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = if (isOnline) stringResource(R.string.status_online) else stringResource(R.string.status_offline),
             style = MaterialTheme.typography.labelMedium,
@@ -410,10 +461,14 @@ private fun moduleIcon(module: CoreModuleId): ImageVector = when (module) {
     CoreModuleId.CHATBOT -> Icons.Rounded.ChatBubbleOutline
     CoreModuleId.STUDIO -> Icons.Rounded.Code
     CoreModuleId.TOOLS -> Icons.Rounded.Build
-    CoreModuleId.SYSTEM -> Icons.Rounded.Security
+    CoreModuleId.SYSTEM -> Icons.Rounded.PhoneAndroid
     CoreModuleId.FILES -> Icons.Rounded.FolderOpen
     CoreModuleId.BROWSER -> Icons.Rounded.Public
     CoreModuleId.TERMINAL -> Icons.Rounded.Terminal
     CoreModuleId.SERVER -> Icons.Rounded.Dns
+    CoreModuleId.SECURITY -> Icons.Rounded.Shield
+    CoreModuleId.MEDIA -> Icons.Rounded.PlayCircle
+    CoreModuleId.PORTAL -> Icons.Rounded.Hub
+    CoreModuleId.AUTOMATION -> Icons.Rounded.AutoMode
     CoreModuleId.ALPHA -> Icons.Rounded.Security
 }

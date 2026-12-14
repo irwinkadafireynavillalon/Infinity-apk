@@ -132,7 +132,8 @@ fun BrowserRootScreen(
     onAnalyzeWithInfinity: (String) -> Unit,
     onOpenInTerminal: (String) -> Unit,
     onOpenDownloadsInFiles: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSendHtmlToStudio: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -165,8 +166,11 @@ fun BrowserRootScreen(
     var showQrDialog by remember { mutableStateOf(false) }
     var qrInput by remember { mutableStateOf("") }
     var pendingExternalAppUrl by remember { mutableStateOf<String?>(null) }
+    var pendingSslError by remember { mutableStateOf<Pair<SslErrorHandler?, SslError?>?>(null) }
     var omniboxFocused by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf("OLED") }
+
+    val urlRisk = remember(activeTab.url) { BrowserFilterAndSecurityEngine.inspectUrlRisk(activeTab.url) }
 
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
 
@@ -312,6 +316,16 @@ fun BrowserRootScreen(
                 if (!settings.browserAddressBarBottom) {
                     omniboxAndBar()
                 }
+                if (urlRisk.warning != null) {
+                    Text(
+                        text = "⚠ ${urlRisk.level}: ${urlRisk.warning}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (urlRisk.isHighRisk) InfinityErrorRed else InfinityGold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).testTag("browser_url_risk_banner")
+                    )
+                }
                 if (activeTab.isLoading) {
                     LinearProgressIndicator(progress = { activeTab.progress / 100f }, color = InfinityGold, modifier = Modifier.fillMaxWidth().height(2.dp))
                 }
@@ -451,9 +465,8 @@ fun BrowserRootScreen(
                                 }
 
                                 override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                                    handler?.cancel()
                                     browserViewModel.onPageTitleOrUrlChanged(activeTab.id, view?.url ?: activeTab.url, view?.title, false)
-                                    scope.launch { snackbarHostState.showSnackbar("Certificado SSL bloqueado por seguridad") }
+                                    pendingSslError = handler to error
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -659,6 +672,20 @@ fun BrowserRootScreen(
                         Text("Analizar con Infinity")
                     }
                     OutlinedButton(
+                        onClick = {
+                            showSslDialog = false
+                            val domContent = activeTab.domHtmlSource.ifBlank {
+                                "<!-- URL: ${activeTab.url} -->\n<pre>${activeTab.pageTextPreview}</pre>"
+                            }
+                            onSendHtmlToStudio(activeTab.url, domContent)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("browser_send_dom_studio_btn")
+                    ) {
+                        Icon(Icons.Rounded.Code, contentDescription = null, tint = InfinityGold)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Enviar DOM/HTML a Studio")
+                    }
+                    OutlinedButton(
                         onClick = { showSslDialog = false; onOpenInTerminal(activeTab.url) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -669,6 +696,51 @@ fun BrowserRootScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showSslDialog = false }) { Text("Cerrar") } }
+        )
+    }
+
+    val sslPair = pendingSslError
+    if (sslPair != null) {
+        val (sslHandler, sslErr) = sslPair
+        val primaryName = when (sslErr?.primaryError) {
+            SslError.SSL_EXPIRED -> "Certificado expirado"
+            SslError.SSL_IDMISMATCH -> "El dominio no coincide con el certificado"
+            SslError.SSL_NOTYETVALID -> "Certificado aún no válido"
+            SslError.SSL_UNTRUSTED -> "Autoridad certificadora no confiable"
+            else -> "Error de verificación TLS/SSL"
+        }
+        AlertDialog(
+            onDismissRequest = {
+                sslHandler?.cancel()
+                pendingSslError = null
+            },
+            title = { Text("Advertencia de Seguridad TLS/SSL", color = InfinityErrorRed) },
+            text = {
+                Text(
+                    text = "Motivo: $primaryName\nURL: ${sslErr?.url ?: activeTab.url}\n\nSe recomienda cancelar y volver para proteger tus datos.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityTextPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        sslHandler?.cancel()
+                        pendingSslError = null
+                        scope.launch { snackbarHostState.showSnackbar("Conexión SSL cancelada de forma segura") }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = InfinityGold, contentColor = InfinityOnGold)
+                ) { Text("Cancelar y Volver") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        sslHandler?.proceed()
+                        pendingSslError = null
+                        scope.launch { snackbarHostState.showSnackbar("Excepción TLS aceptada bajo tu riesgo") }
+                    }
+                ) { Text("Continuar bajo mi riesgo", color = InfinityErrorRed) }
+            }
         )
     }
 

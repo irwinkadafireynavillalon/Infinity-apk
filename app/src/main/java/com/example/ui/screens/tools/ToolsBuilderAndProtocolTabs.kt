@@ -1,6 +1,8 @@
 package com.example.ui.screens.tools
 
+import android.content.Context
 import android.net.Uri
+import android.os.BatteryManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -51,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -250,6 +253,14 @@ fun ToolsProtocolsAndFlashingTab(
     onImportLoaderToVault: (Uri, String, String) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val batteryPercent = remember {
+        runCatching {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        }.getOrDefault(-1)
+    }
+    val freeStorageMb = remember { (context.filesDir.usableSpace / (1024L * 1024L)).coerceAtLeast(0L) }
     var excludeRfPartitions by remember { mutableStateOf(true) }
     var mtkWriteMode by remember { mutableStateOf("Download Only") }
     var samsungKeepData by remember { mutableStateOf(true) }
@@ -267,6 +278,22 @@ fun ToolsProtocolsAndFlashingTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            ToolsSectionCard(
+                title = "Checklist Pre-Operación Real (Hardware & Bóveda)",
+                icon = Icons.Rounded.Shield,
+                accent = if (hasVerifiedCriticalBackup && freeStorageMb >= 256L) InfinityOnlineGreen else InfinityWarningAmber
+            ) {
+                val batteryOk = batteryPercent < 0 || batteryPercent >= 30
+                val storageOk = freeStorageMb >= 256L
+                Text(
+                    text = "• Batería dispositivo: ${if (batteryPercent >= 0) "$batteryPercent%" else "N/D"} (${if (batteryOk) "Segura >=30%" else "Baja <30%"})\n• Espacio interno libre: $freeStorageMb MB (${if (storageOk) "Suficiente" else "Insuficiente"})\n• Respaldo EFS/NVRAM/Persist: ${if (hasVerifiedCriticalBackup) "Verificado" else "Faltante (Bloqueo destructivo activo)"}\n• Loaders en bóveda: $loadersCount",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("tools_preop_checklist")
+                )
+            }
+        }
         item {
             ToolsSectionCard(title = "Matriz de Reinicio y Conmutación de Modos", icon = Icons.Rounded.RestartAlt) {
                 FlowRow(

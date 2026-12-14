@@ -15,6 +15,12 @@ data class FilterMatchResult(
     val matchedRule: String = ""
 )
 
+data class UrlRiskAssessment(
+    val level: String,
+    val warning: String? = null,
+    val isHighRisk: Boolean = false
+)
+
 object BrowserFilterAndSecurityEngine {
 
     private val standardAdDomains = setOf(
@@ -141,6 +147,40 @@ object BrowserFilterAndSecurityEngine {
             engine.searchUrlTemplate
         }
         return template.replace("%s", encoded)
+    }
+
+    fun inspectUrlRisk(url: String): UrlRiskAssessment {
+        val trimmed = url.trim()
+        if (trimmed.isBlank() || trimmed.startsWith("about:") || trimmed.startsWith("file:")) {
+            return UrlRiskAssessment(level = "LOCAL", warning = null, isHighRisk = false)
+        }
+        val uri = runCatching { Uri.parse(trimmed) }.getOrNull()
+            ?: return UrlRiskAssessment(level = "INVALIDA", warning = "URL mal formada", isHighRisk = true)
+        val host = uri.host.orEmpty()
+        val scheme = uri.scheme.orEmpty().lowercase()
+
+        if (host.contains("xn--", ignoreCase = true) || host.any { it.code > 127 }) {
+            return UrlRiskAssessment(
+                level = "HOMÓGRAFO / PUNYCODE",
+                warning = "Posible dominio homógrafo o IDN ($host). Verifica la identidad antes de ingresar credenciales.",
+                isHighRisk = true
+            )
+        }
+        if (Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(host)) {
+            return UrlRiskAssessment(
+                level = "IP DIRECTA",
+                warning = "Acceso por dirección IP literal ($host) sin nombre de dominio verificado.",
+                isHighRisk = true
+            )
+        }
+        if (scheme == "http") {
+            return UrlRiskAssessment(
+                level = "HTTP SIN CIFRAR",
+                warning = "Conexión HTTP sin cifrado TLS. El tráfico puede ser interceptado.",
+                isHighRisk = false
+            )
+        }
+        return UrlRiskAssessment(level = "HTTPS", warning = null, isHighRisk = false)
     }
 
     fun isExternalAppScheme(url: String): Boolean {

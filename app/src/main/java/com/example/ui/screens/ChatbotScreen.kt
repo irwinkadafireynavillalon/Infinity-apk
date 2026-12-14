@@ -39,9 +39,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -82,6 +84,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -119,11 +122,20 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.connections.ConnectionAuthType
+import com.example.data.connections.UniversalConnectionRecord
 import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.AssistantRuleEntity
 import com.example.data.local.AssistantSkillEntity
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.InfinitySettings
+import com.example.data.orchestrator.CacheQuotaSnapshot
+import com.example.data.orchestrator.OrchestratorLifecycleState
+import com.example.data.orchestrator.SpecialistModelSpec
+import com.example.data.orchestrator.StartupHealthSnapshot
+import com.example.data.orchestrator.TaskContinuityEntry
+import com.example.data.orchestrator.TaskStatus
+import com.example.data.rmee.RmeeSnapshot
 import com.example.domain.model.AttachmentType
 import com.example.domain.model.ChatAttachment
 import com.example.domain.model.ContextInjectionSource
@@ -137,6 +149,7 @@ import com.example.ui.components.MarkdownRichRenderer
 import com.example.ui.screens.assistant.AssistantWorkbenchSheet
 import com.example.ui.theme.InfinityBorderGold
 import com.example.ui.theme.InfinityBorderSubtle
+import com.example.ui.theme.InfinityErrorRed
 import com.example.ui.theme.InfinityGold
 import com.example.ui.theme.InfinityGoldGlow
 import com.example.ui.theme.InfinityOnGold
@@ -178,7 +191,7 @@ fun ChatbotScreen(
     onRegenerate: () -> Unit,
     onBranchFromMessage: (String) -> Unit = {},
     onEditMessageAndRegenerate: (String, String) -> Unit = { _, _ -> },
-    onExportSession: (Uri, String, Boolean) -> Unit = { _, _, _ -> },
+    onExportSession: (Uri, String) -> Unit = { _, _ -> },
     onInjectContext: (ContextInjectionSource) -> Unit = {},
     onSaveCodeAsRecipe: (String, String) -> Unit = { _, _ -> },
     onSendCodeToStudio: (String, String) -> Unit = { _, _ -> },
@@ -196,7 +209,22 @@ fun ChatbotScreen(
     onSelectModel: (OnDeviceModelEntry) -> Unit = {},
     onDeleteModel: (OnDeviceModelEntry) -> Unit = {},
     onUpdateInference: (Int, Int, Int, Float, Float, String, String) -> Unit = { _, _, _, _, _, _, _ -> },
-    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit = { _, _, _, _ -> }
+    onUpdateAssistantPrefs: (String?, Boolean?, Float?, Boolean?) -> Unit = { _, _, _, _ -> },
+    onUpdateTtsSettings: (String?, Float?, Float?, Float?) -> Unit = { _, _, _, _ -> },
+    onUpdateBubbleSettings: (String?, Float?, Float?, Float?, Boolean?) -> Unit = { _, _, _, _, _ -> },
+    universalConnections: List<UniversalConnectionRecord> = emptyList(),
+    continuityQueue: List<TaskContinuityEntry> = emptyList(),
+    specialistPool: List<SpecialistModelSpec> = emptyList(),
+    cacheQuota: CacheQuotaSnapshot = CacheQuotaSnapshot(0L, 1024L * 1024L * 1024L, 0L, 3L * 1024L * 1024L * 1024L),
+    rmeeSnapshot: RmeeSnapshot? = null,
+    onUpsertConnection: (String?, String, String, ConnectionAuthType, String, String, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onToggleConnection: (String) -> Unit = {},
+    onResumeContinuity: () -> Unit = {},
+    onClearCompletedContinuity: () -> Unit = {},
+    onRunEvolutionAudit: () -> Unit = {},
+    activeBusTask: TaskStatus? = null,
+    onCancelActiveTask: (String) -> Unit = {},
+    startupHealth: StartupHealthSnapshot? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -208,7 +236,6 @@ fun ChatbotScreen(
     var showWorkbenchSheet by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportFormat by remember { mutableStateOf("md") }
-    var exportEncryptKeystore by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<ChatMessageEntity?>(null) }
     var editPromptDraft by remember { mutableStateOf("") }
     var speakingMessageId by remember { mutableStateOf<String?>(null) }
@@ -296,7 +323,7 @@ fun ChatbotScreen(
         if (uris.isNotEmpty()) onAttachTextDocuments(uris)
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) onExportSession(uri, exportFormat, exportEncryptKeystore)
+        if (uri != null) onExportSession(uri, exportFormat)
     }
 
     LaunchedEffect(uiNotice) {
@@ -340,6 +367,15 @@ fun ChatbotScreen(
                     if (settings.assistantHandsFree) {
                         IconButton(onClick = { onUpdateAssistantPrefs(null, false, null, null) }) {
                             Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "Manos Libres activo", tint = InfinityOnlineGreen, modifier = Modifier.size(19.dp))
+                        }
+                    }
+
+                    if (settings.floatingBubbleEnabled && settings.bubbleHidden) {
+                        IconButton(
+                            onClick = { onUpdateBubbleSettings(null, null, null, null, false) },
+                            modifier = Modifier.testTag("restore_bubble_button")
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Mostrar Burbuja", tint = InfinityGold, modifier = Modifier.size(19.dp))
                         }
                     }
 
@@ -392,6 +428,76 @@ fun ChatbotScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    item {
+                        val stateLabel = when (streamState) {
+                            is ChatStreamState.Idle -> if (settings.isOfflineMode) "Listo · Offline" else "Listo · Híbrido"
+                            is ChatStreamState.Loading -> "Pensando…"
+                            is ChatStreamState.Streaming -> "Respondiendo…"
+                            is ChatStreamState.Error -> "Error"
+                        }
+                        val stateColor = when (streamState) {
+                            is ChatStreamState.Idle -> if (settings.isOfflineMode) InfinityWarningAmber else InfinityOnlineGreen
+                            is ChatStreamState.Loading, is ChatStreamState.Streaming -> InfinityGold
+                            is ChatStreamState.Error -> MaterialTheme.colorScheme.error
+                        }
+                        Surface(
+                            color = stateColor.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, stateColor.copy(alpha = 0.6f)),
+                            modifier = Modifier.testTag("chat_state_pill")
+                        ) {
+                            Text(stateLabel, style = MaterialTheme.typography.labelSmall, color = stateColor, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                        }
+                    }
+                    if (activeBusTask != null && activeBusTask.cancellable) {
+                        item {
+                            Surface(
+                                color = InfinitySurfaceCard,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, InfinityErrorRed.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onCancelActiveTask(activeBusTask.taskId) }
+                                    .testTag("chat_cancel_task_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Stop,
+                                        contentDescription = "Detener tarea activa",
+                                        tint = InfinityErrorRed,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${activeBusTask.lifecycleState.label} · Detener",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InfinityErrorRed,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    } else if (startupHealth?.initialized == true) {
+                        item {
+                            QuickModuleShortcutChip(
+                                icon = Icons.Rounded.AutoFixHigh,
+                                label = "RAM ${startupHealth.availRamMb}MB",
+                                onClick = { showWorkbenchSheet = true },
+                                tag = "chat_startup_ram_chip"
+                            )
+                        }
+                    }
+                    item {
+                        QuickModuleShortcutChip(
+                            icon = Icons.Rounded.Tune,
+                            label = "Perfil: ${settings.assistantProfileId.replaceFirstChar { it.uppercase() }}",
+                            onClick = { showWorkbenchSheet = true },
+                            tag = "chat_profile_chip"
+                        )
+                    }
                     item { QuickModuleShortcutChip(Icons.Rounded.Code, "Studio", { onOpenModule(CoreModuleId.STUDIO) }, "chat_shortcut_studio") }
                     item { QuickModuleShortcutChip(Icons.Rounded.Build, "Tools", { onOpenModule(CoreModuleId.TOOLS) }, "chat_shortcut_tools") }
                     item { QuickModuleShortcutChip(Icons.Rounded.Security, "Sistema", { onOpenModule(CoreModuleId.SYSTEM) }, "chat_shortcut_system") }
@@ -403,9 +509,12 @@ fun ChatbotScreen(
             }
         },
         bottomBar = {
+            val historyChars = remember(messages) { messages.takeLast(6).sumOf { it.text.length } }
             ChatComposerBar(
                 composerText = composerText,
                 stagedAttachments = stagedAttachments,
+                maxTokens = settings.maxTokens,
+                historyChars = historyChars,
                 isGenerating = streamState is ChatStreamState.Loading || streamState is ChatStreamState.Streaming,
                 onComposerChange = onComposerChange,
                 onInjectContext = onInjectContext,
@@ -433,7 +542,6 @@ fun ChatbotScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item { FirebaseDemoNoticeCard() }
                     items(messages, key = { it.id }) { msg ->
                         if (msg.role == "user") {
                             UserMessageBubble(
@@ -535,7 +643,19 @@ fun ChatbotScreen(
             onSelectModel = onSelectModel,
             onDeleteModel = onDeleteModel,
             onUpdateInference = onUpdateInference,
-            onUpdateAssistantPrefs = onUpdateAssistantPrefs
+            onUpdateAssistantPrefs = onUpdateAssistantPrefs,
+            onUpdateTtsSettings = onUpdateTtsSettings,
+            onUpdateBubbleSettings = onUpdateBubbleSettings,
+            universalConnections = universalConnections,
+            continuityQueue = continuityQueue,
+            specialistPool = specialistPool,
+            cacheQuota = cacheQuota,
+            rmeeSnapshot = rmeeSnapshot,
+            onUpsertConnection = onUpsertConnection,
+            onToggleConnection = onToggleConnection,
+            onResumeContinuity = onResumeContinuity,
+            onClearCompletedContinuity = onClearCompletedContinuity,
+            onRunEvolutionAudit = onRunEvolutionAudit
         )
     }
 
@@ -648,13 +768,30 @@ private fun copyToClipboard(context: Context, text: String) {
 
 @Composable
 private fun EmptyInfinityLanding(onQuickPrompt: (String) -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp).background(brush = Brush.radialGradient(colors = listOf(InfinityGoldGlow, Color.Transparent)), shape = CircleShape)) {
-            Image(painter = painterResource(id = R.drawable.infinity_logo), contentDescription = stringResource(R.string.cd_logo), contentScale = ContentScale.Crop, modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)))
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(116.dp)
+                .background(brush = Brush.radialGradient(colors = listOf(InfinityGoldGlow, Color.Transparent)), shape = CircleShape)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.infinity_logo),
+                contentDescription = stringResource(R.string.cd_logo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(92.dp).clip(RoundedCornerShape(22.dp))
+            )
         }
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, color = InfinityGold)
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text("Hola Kadafi", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = InfinityGold)
     }
 }
@@ -674,12 +811,6 @@ private fun QuickGoldChip(icon: ImageVector, label: String, onClick: () -> Unit)
     }
 }
 
-@Composable
-private fun FirebaseDemoNoticeCard() {
-    Surface(color = InfinitySurfaceElevated, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, InfinityBorderGold.copy(alpha = 0.5f)), modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.firebase_notice_banner), style = MaterialTheme.typography.labelMedium, color = InfinityGold, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-    }
-}
 
 @Composable
 private fun UserMessageBubble(msg: ChatMessageEntity, onEdit: () -> Unit) {
@@ -740,9 +871,11 @@ private fun AssistantMessageCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(msg.modelBadge, style = MaterialTheme.typography.labelSmall, color = InfinityGold)
-                if (msg.isPlaceholderNotice) {
-                    Text("En proceso local", style = MaterialTheme.typography.labelSmall, color = InfinityWarningAmber)
-                }
+                Text(
+                    text = if (msg.isPlaceholderNotice) "Respuesta local · Gemini requiere Firebase" else "Modo local · Gemini requiere Firebase",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InfinityWarningAmber
+                )
             }
             Spacer(modifier = Modifier.height(6.dp))
             MarkdownRichRenderer(
@@ -784,6 +917,8 @@ private fun MessageActionChip(icon: ImageVector, label: String, tint: Color, onC
 private fun ChatComposerBar(
     composerText: String,
     stagedAttachments: List<ChatAttachment>,
+    maxTokens: Int,
+    historyChars: Int,
     isGenerating: Boolean,
     onComposerChange: (String) -> Unit,
     onInjectContext: (ContextInjectionSource) -> Unit,
@@ -804,6 +939,43 @@ private fun ChatComposerBar(
                 ) {
                     Text(src.tag, style = MaterialTheme.typography.labelSmall, color = InfinityGold, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                 }
+            }
+        }
+
+        if (composerText.isNotBlank() || stagedAttachments.isNotEmpty()) {
+            val safeMaxTokens = maxTokens.coerceAtLeast(256)
+            val estimatedTokens = ((historyChars + composerText.length + stagedAttachments.size * 180) / 4).coerceAtLeast(1)
+            val ratio = (estimatedTokens.toFloat() / safeMaxTokens.toFloat()).coerceIn(0f, 1f)
+            val barColor = if (ratio > 0.85f) InfinityWarningAmber else InfinityGold
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("chat_context_budget_bar")
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Presupuesto de contexto en escena",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityTextSecondary
+                    )
+                    Text(
+                        text = "~$estimatedTokens / $safeMaxTokens tokens",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = barColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                LinearProgressIndicator(
+                    progress = { ratio },
+                    color = barColor,
+                    trackColor = InfinitySurfaceElevated,
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
+                )
             }
         }
 

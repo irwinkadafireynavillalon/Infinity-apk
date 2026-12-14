@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.files.DuplicateFileGroup
 import com.example.data.files.FileExplorerRepository
 import com.example.domain.model.ActiveFileViewer
 import com.example.domain.model.ArchiveCompressionLevel
@@ -96,6 +97,9 @@ class FilesViewModel @JvmOverloads constructor(
     private val _trashItems = MutableStateFlow<List<TrashEntryItem>?>(null)
     val trashItems: StateFlow<List<TrashEntryItem>?> = _trashItems.asStateFlow()
 
+    private val _duplicateGroups = MutableStateFlow<List<DuplicateFileGroup>?>(null)
+    val duplicateGroups: StateFlow<List<DuplicateFileGroup>?> = _duplicateGroups.asStateFlow()
+
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
@@ -117,6 +121,7 @@ class FilesViewModel @JvmOverloads constructor(
     fun clearDiskUsage() { _diskUsage.value = null }
     fun clearPosixTarget() { _posixTarget.value = null }
     fun clearTrashSheet() { _trashItems.value = null }
+    fun clearDuplicateGroups() { _duplicateGroups.value = null }
     fun clearSearchResults() { _searchResults.value = null }
 
     fun toggleDualPane() { _dualPaneEnabled.value = !_dualPaneEnabled.value }
@@ -507,6 +512,23 @@ class FilesViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             _diskUsage.value = repo.analyzeDiskUsage(getCurrentActivePath())
         }
+    }
+
+    fun scanDuplicatesInCurrentDirectory() {
+        val dir = getCurrentActivePath()
+        viewModelScope.launch {
+            val found = repo.findDuplicatesInDirectory(dir)
+            _duplicateGroups.value = found
+            _notice.value = if (found.isEmpty()) {
+                "Sin duplicados SHA-256 en $dir"
+            } else {
+                "${found.size} grupo(s) de archivos duplicados detectados (solo lectura)"
+            }
+        }
+    }
+
+    fun openIsolatedVault() {
+        openWorkspaceSubdir("vault")
     }
 
     fun handleSafTreePicked(uri: Uri) {

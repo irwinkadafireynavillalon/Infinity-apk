@@ -217,6 +217,14 @@ fun SystemAuditAndBackupTab(
                             Spacer(Modifier.width(6.dp))
                             Text("Importar Lista")
                         }
+                        OutlinedButton(
+                            onClick = { systemViewModel.exportReadOnlyInventoryJson() },
+                            modifier = Modifier.testTag("system_export_inventory_button")
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Inventario Solo-Lectura (.json)")
+                        }
                         OutlinedButton(onClick = systemViewModel::clearAuditLogs) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
                             Spacer(Modifier.width(6.dp))

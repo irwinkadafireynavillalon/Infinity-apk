@@ -277,6 +277,23 @@ fun TerminalRootScreen(
                     )
                 }
 
+                // Honest scope strip: local $PREFIX in filesDir vs external Termux
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF14181D))
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "Bash-first local (\$PREFIX en filesDir) · `pkg` gestiona recetas internas; no sustituye apt/dpkg externo sin Termux",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = Color(0xFF9EA6AD),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 // Multi-session tabs bar
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

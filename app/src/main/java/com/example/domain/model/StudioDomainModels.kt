@@ -236,6 +236,58 @@ object StudioCatalog {
             borderHex = "#FFFFFF",
             textHex = "#FFFFFF",
             textSecondaryHex = "#E5E7EB"
+        ),
+        MetallicThemePreset(
+            id = "VIOLETA_NEON",
+            title = "Violeta Neón",
+            primaryHex = "#9D4EDD",
+            secondaryHex = "#FFD400",
+            accentHex = "#38BDF8",
+            backgroundHex = "#090710",
+            surfaceHex = "#130E20",
+            cardHex = "#1D1531",
+            borderHex = "#4C2885",
+            textHex = "#F5EEFF",
+            textSecondaryHex = "#B4A2D8"
+        ),
+        MetallicThemePreset(
+            id = "AZUL_ELECTRICO",
+            title = "Azul Eléctrico",
+            primaryHex = "#38BDF8",
+            secondaryHex = "#FFD400",
+            accentHex = "#818CF8",
+            backgroundHex = "#050A14",
+            surfaceHex = "#0B1526",
+            cardHex = "#11203B",
+            borderHex = "#1E3A6E",
+            textHex = "#EFF6FF",
+            textSecondaryHex = "#93C5FD"
+        ),
+        MetallicThemePreset(
+            id = "ESMERALDA_QUANTICA",
+            title = "Esmeralda Quántica",
+            primaryHex = "#10B981",
+            secondaryHex = "#D4AF37",
+            accentHex = "#22D3EE",
+            backgroundHex = "#040D0A",
+            surfaceHex = "#0A1B15",
+            cardHex = "#112921",
+            borderHex = "#1F4D3D",
+            textHex = "#ECFDF5",
+            textSecondaryHex = "#86EFAC"
+        ),
+        MetallicThemePreset(
+            id = "CARMESI_SOLAR",
+            title = "Carmesí Solar",
+            primaryHex = "#F43F5E",
+            secondaryHex = "#FBBF24",
+            accentHex = "#FB7185",
+            backgroundHex = "#12060A",
+            surfaceHex = "#1E0B12",
+            cardHex = "#2B101A",
+            borderHex = "#5E1C31",
+            textHex = "#FFF1F2",
+            textSecondaryHex = "#FDA4AF"
         )
     )
 

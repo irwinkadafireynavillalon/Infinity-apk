@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.files.DuplicateFileGroup
 import com.example.domain.model.ArchiveCompressionLevel
 import com.example.domain.model.ArchiveFormatOption
 import com.example.domain.model.DiskUsageEntry
@@ -79,6 +80,10 @@ fun FilesDialogsAndModals(
     diskUsage: List<DiskUsageEntry>?,
     posixTarget: FileEntryItem?,
     trashItems: List<TrashEntryItem>?,
+    duplicateGroups: List<DuplicateFileGroup>? = null,
+    pendingDeletePaths: List<String>? = null,
+    onRequestDeleteConfirmation: (List<String>) -> Unit = {},
+    onDismissDeleteConfirmation: () -> Unit = {},
     onOpenTerminal: (currentDir: String, selectedFile: String?) -> Unit,
     onSendToTools: (filePath: String) -> Unit,
     onSendToStudio: (filePath: String) -> Unit,
@@ -222,7 +227,7 @@ fun FilesDialogsAndModals(
                     OutlinedButton(onClick = { onSendToTools(contextEntry.path); onDismissContextEntry() }) { Text("Enviar a Tools") }
                     OutlinedButton(onClick = { onSendToStudio(contextEntry.path); onDismissContextEntry() }) { Text("Abrir en Studio") }
                     OutlinedButton(onClick = { onSendToChat("Analiza este archivo de Archivo:\nRuta: ${contextEntry.path}\nTamaño: ${contextEntry.sizeBytes} B"); onDismissContextEntry() }) { Text("Enviar a Chat") }
-                    OutlinedButton(onClick = { filesViewModel.deleteEntries(listOf(contextEntry.path), true); onDismissContextEntry() }) { Text("Papelera") }
+                    OutlinedButton(onClick = { onRequestDeleteConfirmation(listOf(contextEntry.path)); onDismissContextEntry() }) { Text("Papelera") }
                 }
             }
         }
@@ -351,6 +356,71 @@ fun FilesDialogsAndModals(
                 Button(onClick = filesViewModel::emptyTrash, colors = ButtonDefaults.buttonColors(containerColor = cs.error)) { Text("Vaciar") }
             },
             dismissButton = { TextButton(onClick = filesViewModel::clearTrashSheet) { Text("Cerrar") } }
+        )
+    }
+
+    if (duplicateGroups != null) {
+        AlertDialog(
+            onDismissRequest = filesViewModel::clearDuplicateGroups,
+            containerColor = cs.surface,
+            title = { Text("Escáner de Duplicados SHA-256 (${duplicateGroups.size})", color = cs.primary) },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(320.dp)) {
+                    if (duplicateGroups.isEmpty()) {
+                        item { Text("No se detectaron archivos duplicados por tamaño y SHA-256.", color = cs.onSurfaceVariant) }
+                    } else {
+                        items(duplicateGroups, key = { it.sha256 }) { grp ->
+                            Surface(color = tokens.cardColor, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, tokens.borderColor)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(10.dp)) {
+                                    Text("${grp.paths.size} copias · ${grp.sizeBytes} B · SHA=${grp.sha256.take(14)}…", style = MaterialTheme.typography.labelMedium, color = cs.primary, fontWeight = FontWeight.Bold)
+                                    grp.paths.forEach { p ->
+                                        Text(p, style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = cs.onSurfaceVariant)
+                                    }
+                                    if (grp.paths.size > 1) {
+                                        TextButton(onClick = { onRequestDeleteConfirmation(grp.paths.drop(1)) }) {
+                                            Text("Enviar copias extras a Papelera", color = cs.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = filesViewModel::clearDuplicateGroups) { Text("Cerrar") } }
+        )
+    }
+
+    if (!pendingDeletePaths.isNullOrEmpty()) {
+        val totalBytes = remember(pendingDeletePaths) {
+            pendingDeletePaths.sumOf { p -> java.io.File(p).let { if (it.isFile) it.length() else 0L } }
+        }
+        AlertDialog(
+            onDismissRequest = onDismissDeleteConfirmation,
+            containerColor = cs.surface,
+            title = { Text("Confirmar envío a Papelera", color = cs.error) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Destino: Papelera local (archivo_trash)\nElementos: ${pendingDeletePaths.size} · Tamaño: ${(totalBytes / 1024L)} KB", style = MaterialTheme.typography.bodySmall, color = cs.onSurface)
+                    pendingDeletePaths.take(6).forEach { p ->
+                        Text("• $p", style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily), color = cs.onSurfaceVariant)
+                    }
+                    if (pendingDeletePaths.size > 6) {
+                        Text("…y ${pendingDeletePaths.size - 6} elemento(s) adicional(es)", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targets = pendingDeletePaths.toList()
+                        onDismissDeleteConfirmation()
+                        filesViewModel.deleteEntries(targets, moveToTrash = true)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.error)
+                ) { Text("Confirmar Papelera") }
+            },
+            dismissButton = { TextButton(onClick = onDismissDeleteConfirmation) { Text("Cancelar") } }
         )
     }
 }

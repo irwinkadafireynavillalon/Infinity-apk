@@ -192,6 +192,12 @@ fun SystemRootScreen(
                     ) {
                         Icon(Icons.Rounded.Terminal, contentDescription = "Abrir Terminal con contexto", tint = cs.primary)
                     }
+                    IconButton(
+                        onClick = { com.example.util.AppShareHelper.shareInstalledApk(context) },
+                        modifier = Modifier.testTag("system_share_app_button")
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Compartir aplicación Infinity", tint = cs.primary)
+                    }
                     IconButton(onClick = systemViewModel::refreshShizukuAndPackages, modifier = Modifier.testTag("system_refresh_button")) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "Recargar paquetes y Shizuku", tint = cs.primary)
                     }

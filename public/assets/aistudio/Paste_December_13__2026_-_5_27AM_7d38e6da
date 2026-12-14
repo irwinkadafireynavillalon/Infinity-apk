@@ -1,0 +1,2183 @@
+### INFINITY AOS – KDF LuX / ALPHA Ω
+
+### Documento maestro integral de arquitectura, especificaciones, módulos, funciones, integraciones y decisiones
+
+Versión consolidada al 13 de diciembre de 2026 · Documento textual editable · Sin imágenes
+
+Este documento reúne las decisiones, requisitos y especificaciones recuperados de las conversaciones y documentos del proyecto. Se organiza como referencia principal para continuar el desarrollo de Infinity y Alpha.
+
+Nota sobre el alcance: contiene las especificaciones y acuerdos recuperados, pero no debe confundirse con una transcripción literal de cada mensaje de todas las conversaciones. Tampoco se considera que los estados técnicos históricos estén verificados actualmente, especialmente después del reinicio desde Recovery del dispositivo.
+
+### 1\. Visión general del ecosistema
+
+El proyecto está compuesto por dos aplicaciones independientes que pueden colaborar bajo una arquitectura definida:
+
+* INFINITY AOS – KDF LuX: plataforma de inteligencia artificial con un orquestador central, modelos, herramientas, módulos, automatización, almacenamiento e integraciones.
+
+* ALPHA Ω / ALPHA-KDF: aplicación independiente enfocada en terminal, administración técnica, herramientas, diagnóstico, seguridad y capacidades especializadas.
+
+La prioridad es conservar las arquitecturas y funcionalidades acordadas. No reconstruir aplicaciones existentes desde cero, no sustituir el orquestador por una versión reducida y no eliminar capacidades aprobadas.
+
+### 1.1 Principios generales
+
+* Arquitectura local-first con capacidades online.
+
+* Un único orquestador central para Infinity.
+
+* Modelos especializados almacenados localmente y cargados bajo demanda.
+
+* Integraciones mediante APIs, MCP y Skills oficiales.
+
+* Funciones reales, no botones decorativos.
+
+* Tareas largas ejecutables en segundo plano cuando Android lo permita.
+
+* Gestión transparente de permisos, recursos, errores y operaciones.
+
+* Conservación de proyectos, configuraciones, sesiones y datos.
+
+* Actualizaciones controladas y posibilidad de recuperación.
+
+* Separación entre funciones de Infinity y las de Alpha.
+
+* Ningún cambio destructivo sin autorización.
+
+* No presentar como instalado, funcional o probado algo que solamente esté especificado.
+
+### 2\. Arquitectura central de Infinity
+
+### 2.1 Orquestador Central
+
+El orquestador es el núcleo de Infinity. No es un módulo independiente ni debe sustituirse por otro sistema simplificado.
+
+Su responsabilidad es interpretar las solicitudes, dividir tareas, seleccionar recursos y coordinar su ejecución.
+
+Debe poder comunicarse con:
+
+* Modelos locales.
+
+* Modelos y proveedores online.
+
+* Herramientas internas.
+
+* MCP.
+
+* Skills.
+
+* Terminal Universal Local.
+
+* Memoria.
+
+* Archivos.
+
+* Studio.
+
+* Automatizaciones.
+
+* Servicios externos autorizados.
+
+### 2.2 Selección inteligente de recursos
+
+El orquestador debe evaluar:
+
+* Tipo de tarea.
+
+* Capacidad del modelo.
+
+* Disponibilidad de conexión.
+
+* Latencia.
+
+* Coste.
+
+* Privacidad.
+
+* Cuotas disponibles.
+
+* Memoria RAM.
+
+* CPU, GPU y NPU.
+
+* Temperatura.
+
+* Batería.
+
+* Espacio de almacenamiento.
+
+* Compatibilidad de herramientas.
+
+Debe seleccionar el recurso adecuado sin obligar al usuario a elegir manualmente un modelo para cada operación.
+
+### 2.3 Sistema de contingencia
+
+Cuando falle un recurso:
+
+* Detectar el fallo.
+
+* Identificar si es local, remoto, de permisos o de compatibilidad.
+
+* Buscar un recurso alternativo autorizado.
+
+* Conservar el progreso y los archivos temporales necesarios.
+
+* Reintentar cuando sea seguro.
+
+* Informar qué parte terminó y cuál quedó pendiente.
+
+Si no existe conexión, Infinity debe continuar las tareas que pueda realizar localmente. No debe simular acceso a Internet ni inventar resultados.
+
+### 2.4 Gestión de modelos
+
+Los modelos se organizan por especialidad:
+
+| Categoría  | Función                          |
+| ---------- | -------------------------------- |
+| General    | Conversación y tareas cotidianas |
+| Reasoning  | Razonamiento y análisis complejo |
+| Coding     | Programación y desarrollo        |
+| Vision     | Comprensión de imágenes          |
+| Embeddings | Búsqueda semántica y RAG         |
+| STT        | Reconocimiento de voz            |
+| TTS        | Síntesis de voz                  |
+| Image      | Generación y edición de imágenes |
+| Video      | Generación y edición de video    |
+
+Los modelos deben permanecer almacenados localmente cuando estén instalados. Se cargan cuando se necesitan y se liberan cuando dejan de utilizarse, según la política de recursos.
+
+No se debe mantener todo el catálogo cargado simultáneamente.
+
+### 2.5 Entrenamiento de IA
+
+Debe distinguirse entre:
+
+* Instalar un modelo.
+
+* Ejecutar inferencia.
+
+* Configurar instrucciones.
+
+* Crear una base de conocimiento.
+
+* Ajustar un modelo mediante fine-tuning.
+
+* Entrenar un modelo desde cero.
+
+Instalar un modelo o escribir prompts no equivale a entrenarlo.
+
+El entrenamiento requiere datos, licencias compatibles, recursos de cómputo, metodología y validación.
+
+Para generar imágenes y videos, Infinity necesita integrar modelos especializados o servicios autorizados. El orquestador debe decidir qué recurso utilizar y gestionar los resultados.
+
+### 3\. Módulos oficiales de Infinity
+
+La arquitectura acordada contiene 13 módulos disponibles. La política de recursos establece un máximo objetivo de cuatro módulos activos simultáneamente, sin eliminar ni ocultar los demás.
+
+Lista oficial:
+
+* Chatbot IA / Infinity.
+
+* Studio.
+
+* Tools – Taller Universal.
+
+* Sistema.
+
+* Archivo / Explorador.
+
+* Browser.
+
+* Terminal Universal Local.
+
+* MCP SKILLS.
+
+* Seguridad.
+
+* Media / Multimedia.
+
+* Portal.
+
+* Automation.
+
+* Alpha Ω.
+
+El orquestador es el núcleo de la aplicación y no cuenta como un módulo independiente.
+
+### 4\. Módulo 1 – Chatbot IA / Infinity
+
+### 4.1 Objetivo
+
+Es la interfaz principal de comunicación con el orquestador y el punto de acceso a las capacidades de inteligencia artificial.
+
+### 4.2 Funciones
+
+* Conversación por texto.
+
+* Entrada de voz.
+
+* Reconocimiento de voz.
+
+* Respuesta mediante voz.
+
+* Adjuntar documentos.
+
+* Analizar imágenes.
+
+* Consultar archivos.
+
+* Historial de conversaciones.
+
+* Gestión de sesiones.
+
+* Acciones rápidas.
+
+* Resultados y exportaciones.
+
+* Acceso a modelos especializados.
+
+* Acceso a herramientas y Skills.
+
+* Ejecución de tareas complejas.
+
+* Supervisión de tareas en segundo plano.
+
+### 4.3 Infinity flotante
+
+La interfaz flotante es una función del Chatbot, no un módulo independiente.
+
+Debe permitir:
+
+* Abrir el asistente sobre otras aplicaciones cuando Android conceda el permiso.
+
+* Introducir instrucciones.
+
+* Consultar resultados.
+
+* Continuar conversaciones.
+
+* Ejecutar acciones autorizadas.
+
+* Cerrar la burbuja sin perder la sesión.
+
+### 4.4 Comunicación con Terminal
+
+El Chatbot debe poder trabajar con Terminal Universal Local.
+
+Ejemplo de flujo:
+
+* El usuario solicita una operación.
+
+* Infinity interpreta la solicitud.
+
+* Determina si necesita comandos.
+
+* Prepara la operación.
+
+* Solicita autorización cuando corresponda.
+
+* Ejecuta.
+
+* Recibe la salida.
+
+* Analiza errores.
+
+* Propone correcciones.
+
+* Reintenta con autorización cuando sea necesario.
+
+No debe modificar comandos silenciosamente.
+
+### 4.5 Apariencia global
+
+Los ajustes visuales globales se administran desde el Chatbot:
+
+* Temas.
+
+* Colores.
+
+* Fondos.
+
+* Fuentes.
+
+* Transparencia.
+
+* Bordes.
+
+* Estilos.
+
+* Apariencia general.
+
+Los ajustes funcionales específicos permanecen dentro de cada módulo.
+
+### 5\. Módulo 2 – Studio
+
+### 5.1 Objetivo
+
+Constructor de aplicaciones Android-first, con capacidad para crear proyectos, generar código, diseñar interfaces y producir compilaciones.
+
+No debe limitarse a un IDE de escritorio trasladado a una pantalla móvil.
+
+### 5.2 Flujo de trabajo
+
+* Crear o importar proyecto.
+
+* Seleccionar plantilla.
+
+* Describir el proyecto mediante lenguaje natural.
+
+* Definir identidad visual.
+
+* Seleccionar funciones.
+
+* Configurar permisos.
+
+* Revisar el resumen de requisitos.
+
+* Generar el proyecto.
+
+* Mostrar vista previa.
+
+* Ejecutar pruebas.
+
+* Generar APK o AAB cuando el entorno lo permita.
+
+### 5.3 Interfaces
+
+* Inicio.
+
+* Crear App.
+
+* Plantillas.
+
+* Identidad Visual.
+
+* Funciones.
+
+* Generador IA.
+
+* Mis Apps.
+
+* Diseñador Visual.
+
+* Vista Previa.
+
+* Builds.
+
+* Desarrollo Avanzado.
+
+* Ajustes.
+
+### 5.4 Lenguajes
+
+Debe contemplar:
+
+* Kotlin.
+
+* Java.
+
+* Dart.
+
+* C y C++.
+
+* Swift y Objective-C.
+
+* HTML, CSS y JavaScript.
+
+* TypeScript.
+
+* Python.
+
+* Go.
+
+* PHP.
+
+* Ruby.
+
+* C#.
+
+* Rust.
+
+* Assembly.
+
+* SQL.
+
+* Bash.
+
+La disponibilidad de compilación depende de las toolchains y del entorno.
+
+### 5.5 Plataformas
+
+* Android.
+
+* iOS.
+
+* Web.
+
+* PWA.
+
+* Smart TV.
+
+* Escritorio, sujeto a las herramientas disponibles.
+
+iOS requiere macOS/Xcode o un servicio remoto compatible. Smart TV necesita los SDK correspondientes al fabricante.
+
+### 5.6 Importación de proyectos
+
+Debe permitir importar:
+
+* Repositorios GitHub autorizados.
+
+* ZIP.
+
+* Archivos locales.
+
+* Proyectos existentes.
+
+La importación debe preservar el original y trabajar preferentemente sobre una copia o rama de trabajo.
+
+### 6\. Módulo 3 – Tools / Taller Universal
+
+### 6.1 Objetivo
+
+Herramientas para diagnosticar, analizar, reparar y administrar dispositivos externos.
+
+Este módulo no debe confundirse con la administración del Android anfitrión, que corresponde al módulo Sistema.
+
+### 6.2 Conexiones
+
+* USB OTG.
+
+* USB.
+
+* ADB.
+
+* Fastboot.
+
+* Bootloader.
+
+* Shizuku/RISH.
+
+* Dispositivos compatibles mediante interfaces autorizadas.
+
+Debe utilizar Android UsbManager cuando corresponda.
+
+### 6.3 Identificación de dispositivos
+
+Debe detectar:
+
+* Conexión y desconexión.
+
+* VID/PID.
+
+* Fabricante.
+
+* Modelo.
+
+* Energía.
+
+* Compatibilidad.
+
+* Estado de autorización.
+
+* Disponibilidad de operaciones.
+
+Estados:
+
+* Disconnected.
+
+* Connected.
+
+* Identifying.
+
+* Recognized.
+
+* Requires authorization.
+
+* Ready.
+
+* Executing.
+
+* Error.
+
+### 6.4 Reparación y firmware
+
+Funciones contempladas:
+
+* Diagnóstico.
+
+* Firmware y ROM.
+
+* Copias de seguridad.
+
+* Verificación de imágenes.
+
+* Análisis de particiones.
+
+* Detección de bootloop.
+
+* Diagnóstico de soft brick.
+
+* Evaluación de hard brick.
+
+* Restauración compatible con el dispositivo.
+
+Toda operación debe considerar modelo, variante, región, bootloader y protección antirollback.
+
+### 6.5 Equipos compatibles
+
+* Android.
+
+* Smartwatch.
+
+* Smart TV.
+
+* Windows.
+
+* macOS.
+
+* Linux.
+
+* Routers.
+
+* Equipos con BIOS/UEFI.
+
+Las operaciones de BIOS, UEFI y SPI requieren hardware y programadores compatibles.
+
+### 6.6 Herramientas contempladas
+
+* ADB.
+
+* Fastboot.
+
+* Heimdall.
+
+* QFIL/QPST.
+
+* Herramientas MediaTek.
+
+* Herramientas OEM.
+
+* ChimeraTool, sujeto a licencia y compatibilidad.
+
+No se contempla evadir protecciones antirrobo ni cambiar IMEI. Las restauraciones legítimas deben respetar el identificador original y las normas aplicables.
+
+### 7\. Módulo 4 – Sistema
+
+### 7.1 Objetivo
+
+Administración del Android anfitrión.
+
+### 7.2 Funciones
+
+* Inventario de aplicaciones.
+
+* Identificación de apps de usuario y sistema.
+
+* Versión.
+
+* UID.
+
+* Permisos.
+
+* Estado.
+
+* Rutas de APK cuando sean accesibles.
+
+* Gestión de procesos.
+
+* Supervisión de RAM.
+
+* Supervisión de recursos.
+
+* AppOps.
+
+* Integración con Shizuku/RISH.
+
+### 7.3 Operaciones
+
+Según las capacidades y permisos disponibles:
+
+* Instalar.
+
+* Desinstalar.
+
+* Activar.
+
+* Desactivar.
+
+* Forzar detención.
+
+* Consultar información.
+
+* Compartir APK.
+
+* Administrar aplicaciones.
+
+Las limitaciones impuestas por Android deben mostrarse claramente.
+
+### 8\. Módulo 5 – Archivo / Explorador
+
+### 8.1 Objetivo
+
+Administrar archivos locales y permitir su utilización dentro del ecosistema.
+
+### 8.2 Tipos de archivo
+
+* Documentos.
+
+* Imágenes.
+
+* Audio.
+
+* Video.
+
+* APK.
+
+* Scripts.
+
+* Archivos comprimidos.
+
+* Archivos de configuración.
+
+* Proyectos.
+
+* Copias de seguridad.
+
+### 8.3 Funciones
+
+* Vista de cuadrícula y lista.
+
+* Miniaturas.
+
+* Selección múltiple.
+
+* Copiar.
+
+* Pegar.
+
+* Mover.
+
+* Renombrar.
+
+* Compartir.
+
+* Ordenar.
+
+* Filtrar.
+
+* Mostrar archivos ocultos.
+
+* Consultar almacenamiento.
+
+* Previsualizar archivos.
+
+### 8.4 Integraciones
+
+Enviar archivos directamente a:
+
+* Chatbot.
+
+* Studio.
+
+* Tools.
+
+* Terminal.
+
+* Seguridad.
+
+Debe permitir inspección de APK y documentos cuando existan herramientas compatibles.
+
+El acceso root o Shizuku requiere autorización explícita. No se deben eliminar archivos root por defecto.
+
+### 9\. Módulo 6 – Browser
+
+### 9.1 Objetivo
+
+Navegador integrado en Infinity.
+
+### 9.2 Funciones
+
+* Pestañas.
+
+* Sesiones.
+
+* Historial.
+
+* Marcadores.
+
+* Descargas.
+
+* Privacidad.
+
+* Protección contra seguimiento.
+
+* JavaScript.
+
+* User-Agent.
+
+* Permisos por dominio.
+
+* Aislamiento de cookies.
+
+* Envío de páginas al Chatbot.
+
+* Edición de HTML y texto.
+
+* Burbuja flotante.
+
+* Cierre completo de sesiones.
+
+Debe contemplar análisis de WebRTC, STUN, ICE y posibles filtraciones de IP cuando las capacidades técnicas lo permitan.
+
+### 10\. Módulo 7 – Terminal Universal Local
+
+### 10.1 Objetivo
+
+Terminal real, integrada de forma nativa en Infinity e independiente de Termux.
+
+Debe ofrecer una experiencia familiar para quien utiliza Termux, pero con su propio entorno, archivos, sesiones y administración.
+
+### 10.2 Arquitectura
+
+* Motor local de comandos.
+
+* Bash como shell principal.
+
+* Compatibilidad con sh.
+
+* Sesiones independientes.
+
+* Procesos.
+
+* Señales.
+
+* Historial.
+
+* Variables de entorno.
+
+* Perfiles.
+
+* Pestañas.
+
+* Consola.
+
+* Scrollback.
+
+* Copiar y pegar.
+
+* Teclas especiales.
+
+* Editor nano.
+
+* Explorador de archivos.
+
+* Registros.
+
+* Gestor de paquetes.
+
+### 10.3 Funciones inteligentes
+
+El asistente debe:
+
+* Convertir voz a texto.
+
+* Interpretar errores.
+
+* Explicar comandos.
+
+* Sugerir correcciones.
+
+* Ofrecer autocompletado.
+
+* Identificar dependencias.
+
+* Recomendar instalaciones.
+
+No debe ejecutar cambios destructivos ni modificar comandos sin informar al usuario.
+
+### 10.4 Paquetes esenciales
+
+Primera instalación:
+
+* Bash.
+
+* Coreutils o BusyBox.
+
+* Findutils.
+
+* Grep.
+
+* Sed.
+
+* Awk.
+
+* Curl.
+
+* Wget.
+
+* Git.
+
+* Python 3.
+
+* OpenSSL.
+
+* SQLite.
+
+* Nano.
+
+* Herramientas de compresión.
+
+### 10.5 Paquetes adicionales
+
+Disponibles mediante la opción de actualizar e instalar paquetes:
+
+* Node.js/npm.
+
+* Clang/LLVM.
+
+* CMake.
+
+* Make.
+
+* Ninja.
+
+* Go.
+
+* Rust.
+
+* Ruby.
+
+* PHP.
+
+* Java/JDK.
+
+* SSH.
+
+* Rsync.
+
+### 10.6 Gestor de paquetes
+
+El usuario requiere instalaciones reales, resolución de dependencias, descarga, verificación y reanudación.
+
+La compatibilidad con `pkg` debe implementarse como wrapper únicamente cuando se haya probado. No debe prometerse compatibilidad completa con los repositorios de Termux.
+
+### 10.7 Descargas y actualizaciones
+
+* Descargas automáticas.
+
+* Progreso visible.
+
+* Reanudación.
+
+* Comprobación de integridad.
+
+* Hash.
+
+* Gestión de dependencias.
+
+* Conservación de versiones funcionales.
+
+* Rollback.
+
+* Autorización para actualizaciones de GitHub.
+
+### 10.8 Modelos y conocimiento offline
+
+Objetivos establecidos:
+
+* Caché persistente: aproximadamente 1 GB.
+
+* Paquete de conocimiento offline: aproximadamente 300–500 MB.
+
+* Modelos almacenados localmente.
+
+* Carga bajo demanda.
+
+* Detección de arquitectura ARM64 y recursos disponibles.
+
+La caché debe estar separada conceptualmente de la memoria RAM.
+
+### 10.9 Integración Android
+
+Arquitectura preferida:
+
+* Kotlin.
+
+* Coroutines.
+
+* StateFlow.
+
+* Room/InfinityDatabase.
+
+* Jetpack DataStore.
+
+* Almacenamiento privado.
+
+* WorkManager.
+
+* Foreground services cuando Android lo requiera.
+
+La comunicación entre componentes debe utilizar contratos internos. No se deben crear servidores HTTP locales ni sockets de escucha como arquitectura obligatoria.
+
+### 10.10 Relación con Alpha
+
+La única integración directa acordada entre Infinity y Alpha es la Terminal Universal Local.
+
+Alpha debe poder utilizarla sin convertir toda su arquitectura en una dependencia de Infinity.
+
+### 11\. Módulo 8 – MCP SKILLS
+
+### 11.1 Objetivo
+
+Este módulo concentra las capacidades que anteriormente se contemplaban bajo Server.
+
+Server deja de ser un módulo independiente. Sus capacidades se migran a MCP SKILLS y se conserva la documentación histórica de la transición.
+
+### 11.2 Funciones
+
+* Catálogo MCP.
+
+* Catálogo Skills.
+
+* Búsqueda.
+
+* Instalación.
+
+* Configuración.
+
+* Actualización.
+
+* Gestión de dependencias.
+
+* Permisos.
+
+* Administración.
+
+* Diagnóstico.
+
+* Conexión con proveedores.
+
+* Integraciones locales y remotas.
+
+### 11.3 Proveedores contemplados
+
+* Google.
+
+* OpenAI.
+
+* ChatGPT.
+
+* Codex.
+
+* Gemini.
+
+* Firebase.
+
+* Supabase.
+
+* Cloudflare.
+
+* GitHub.
+
+* Copilot.
+
+* GitLab.
+
+* Bitbucket.
+
+* Vercel.
+
+* Netlify.
+
+* AWS.
+
+* Azure.
+
+* Google Drive.
+
+* Backblaze.
+
+* Anthropic.
+
+* Hugging Face.
+
+* OpenRouter.
+
+* Groq.
+
+* n8n.
+
+* Zapier.
+
+* Make.
+
+* Telegram.
+
+* Discord.
+
+* Slack.
+
+La disponibilidad depende de APIs, permisos, conectores y credenciales válidas.
+
+### 11.4 Estados de integración
+
+* Available.
+
+* Not installed.
+
+* Installed.
+
+* Connected.
+
+* Disconnected.
+
+* Requires setup.
+
+* Incompatible.
+
+### 11.5 Seguridad
+
+* OAuth oficial.
+
+* API keys oficiales.
+
+* Secretos protegidos.
+
+* Permisos mínimos.
+
+* No extraer contraseñas de otras aplicaciones.
+
+* No evadir mecanismos de autenticación.
+
+No se desarrollará un sistema propio de cuentas Infinity en esta fase.
+
+### 12\. Módulo 9 – Seguridad
+
+### 12.1 Objetivo
+
+Centralizar las funciones de protección, supervisión, análisis y alertas.
+
+### 12.2 Conexiones
+
+* Wi-Fi.
+
+* Redes.
+
+* DNS.
+
+* VPN.
+
+* Certificados.
+
+* TLS.
+
+* Cambios sospechosos.
+
+* Puntos de acceso sospechosos.
+
+* Filtraciones de IP.
+
+* Dominios maliciosos.
+
+### 12.3 Protección
+
+* Firewall.
+
+* Allowlist.
+
+* VPN.
+
+* DNS seguro.
+
+* Monitor.
+
+* Auditoría.
+
+* Alertas.
+
+* Reportes.
+
+### 12.4 NFC y pagos
+
+* Supervisión de NFC.
+
+* Alertas.
+
+* Acceso rápido para desactivar NFC.
+
+* Revisión de aplicaciones.
+
+* Revisión de permisos.
+
+* Detección de riesgos relacionados con pagos.
+
+No debe prometerse control universal de tarjetas o sistemas bancarios.
+
+Infinity no debe almacenar números completos de tarjetas, CVV ni credenciales bancarias.
+
+### 12.5 Archivos recibidos
+
+Supervisión de:
+
+* Quick Share.
+
+* Archivos recibidos.
+
+* APK.
+
+* Documentos.
+
+* Aplicaciones de transferencia.
+
+### 12.6 Cuentas y sesiones
+
+El módulo puede presentar eventos reportados por proveedores compatibles. No debe afirmar que puede observar cualquier cuenta o sesión externa sin una API autorizada.
+
+### 12.7 Interfaces
+
+* Home.
+
+* Protection.
+
+* Connections.
+
+* Wi-Fi.
+
+* Firewall.
+
+* Allowlist.
+
+* VPN.
+
+* DNS.
+
+* Monitor.
+
+* NFC & Payments.
+
+* Quick Share.
+
+* Apps.
+
+* Accounts.
+
+* Phishing.
+
+* Files.
+
+* Threats.
+
+* Alerts.
+
+* History.
+
+* Reports.
+
+* Diagnostics.
+
+* Settings.
+
+### 13\. Módulo 10 – Media / Multimedia
+
+### 13.1 Objetivo
+
+Reproducción y administración multimedia.
+
+### 13.2 Audio
+
+* MP3.
+
+* Otros formatos compatibles.
+
+* Listas de reproducción.
+
+* Cola.
+
+* Repetición.
+
+* Aleatorio.
+
+* Reproducción en segundo plano.
+
+* Notificaciones.
+
+* Controles de pantalla bloqueada cuando Android lo permita.
+
+* Portadas.
+
+* Volumen.
+
+### 13.3 Video
+
+* Reproducción.
+
+* Biblioteca.
+
+* Listas.
+
+* Controles.
+
+* Gestión de archivos multimedia.
+
+### 13.4 Servicios externos
+
+Spotify y YouTube Music deben integrarse mediante sus APIs o SDK oficiales cuando corresponda.
+
+Las descargas similares a Snaptube o TubeMate deben respetar las fuentes autorizadas, los derechos de autor, los términos de servicio y las protecciones DRM. No se debe prometer la descarga de contenido protegido.
+
+### 13.5 Separación funcional
+
+La generación y edición de imágenes y videos corresponde al Chatbot y al Orquestador, no al reproductor multimedia.
+
+### 14\. Módulo 11 – Portal
+
+### 14.1 Objetivo
+
+Constructor y administrador de portales y sitios web.
+
+### 14.2 Funciones
+
+* Plantillas.
+
+* Creación desde cero.
+
+* Identidad visual.
+
+* Secciones.
+
+* Componentes.
+
+* Diseño adaptable.
+
+* Vista previa.
+
+* Proyectos.
+
+* Versiones.
+
+* Publicación.
+
+* Actualización.
+
+* Dominios.
+
+* Hosting.
+
+* DNS.
+
+* HTTPS.
+
+* Autenticación.
+
+* Copias de seguridad.
+
+### 14.3 Plantillas
+
+* Personal.
+
+* Infinity.
+
+* Alpha.
+
+* Documentación.
+
+* Descargas.
+
+* Panel de servicios.
+
+* Herramientas.
+
+* Negocios.
+
+* Landing pages.
+
+* Soporte.
+
+* Acceso privado.
+
+### 14.4 Repositorios y paquetes
+
+* Fuentes.
+
+* Extensiones.
+
+* Paquetes.
+
+* Descargas.
+
+* Dependencias.
+
+* Historial.
+
+* Verificación SHA256.
+
+SHA256 sirve para verificar integridad; no equivale a cifrado de extremo a extremo.
+
+### 14.5 Interfaces
+
+* Home.
+
+* Create Portal.
+
+* Templates.
+
+* Editor.
+
+* Preview.
+
+* Publish.
+
+* Domain.
+
+* Hosting.
+
+* Provisional Portal.
+
+* Links.
+
+* Repositories.
+
+* Extensions.
+
+* Downloads.
+
+* Verifier.
+
+* History.
+
+* Settings.
+
+Una URL provisional solo debe mostrarse cuando el backend o servicio de hosting realmente la haya creado. Una APK no crea por sí sola un sitio web público. Supabase Auth y Database tampoco equivalen a hosting web.
+
+### 15\. Módulo 12 – Automation
+
+### 15.1 Objetivo
+
+Automatizar tareas mediante condiciones y acciones.
+
+### 15.2 Modelo de automatización
+
+Condición → Acción.
+
+Tipos:
+
+* Inmediata.
+
+* Programada.
+
+* Recurrente.
+
+* Retardada.
+
+* Activada por eventos.
+
+### 15.3 Funciones
+
+* Crear reglas.
+
+* Activar y desactivar reglas.
+
+* Ejecutar tareas.
+
+* Programar trabajos.
+
+* Consultar historial.
+
+* Mostrar resultados.
+
+* Informar errores.
+
+* Identificar bloqueos.
+
+### 15.4 Ejecución
+
+Utilizar WorkManager y mecanismos compatibles con Android, respetando las restricciones de batería, red y segundo plano.
+
+### 15.5 Protección
+
+* Evitar ciclos infinitos.
+
+* Pausar tareas repetitivas.
+
+* Establecer límites por hora.
+
+* Simular reglas antes de activarlas.
+
+* Mantener historial de operaciones.
+
+### 15.6 Interfaces
+
+* Active Rules.
+
+* Event History.
+
+* Task Scheduler.
+
+* Settings.
+
+### 16\. Módulo 13 – Alpha Ω
+
+### 16.1 Estado conceptual y decisión principal
+
+Alpha-KDF ya existe como proyecto o repositorio según lo confirmado por el usuario. ALPHA Ω también existe como APK.
+
+Por lo tanto:
+
+No se debe reconstruir Alpha desde cero. Se debe trabajar sobre lo existente, inspeccionar su arquitectura, modificarla e integrar las funciones aprobadas.
+
+Alpha es una aplicación independiente. No debe convertirse en una simple terminal disfrazada ni depender de Termux para toda su operación.
+
+### 16.2 Relación con Infinity
+
+* Alpha conserva su núcleo.
+
+* Alpha conserva su propia IA y módulos existentes.
+
+* Alpha conserva sus servicios y almacenamiento.
+
+* Infinity y Alpha pueden colaborar.
+
+* La integración directa acordada se limita a Terminal Universal Local.
+
+No se deben introducir nuevos modelos, agentes o módulos de IA en Alpha sin presentar primero una propuesta para revisión y aprobación.
+
+### 16.3 Orden de desarrollo
+
+* Alpha Super Terminal.
+
+* Diseño de interfaz.
+
+* Motor de ejecución.
+
+* Perfiles y lenguajes.
+
+* Bibliotecas.
+
+* Herramientas.
+
+* Dependencias.
+
+* Pruebas.
+
+* Adaptadores.
+
+* Evaluación para reducir la dependencia de Termux.
+
+### 16.4 Adaptadores
+
+* NetHunter.
+
+* KeX.
+
+* Kali Runtime.
+
+* NixDroid.
+
+* CLI.
+
+No se debe reinstalar NetHunter sin autorización.
+
+### 16.5 Módulos y funciones de Alpha
+
+* Super Terminal.
+
+* NetHunter/KeX/Kali Runtime.
+
+* Alpha Repositorio Manager Kit AR64.
+
+* AI-NEX.
+
+* Infinity Orchestrator.
+
+* SENTINELA.
+
+* Control de amenazas.
+
+* Centro de permisos.
+
+* Privacidad de red.
+
+* Forense ROM.
+
+* Acelerador IA CPU/GPU.
+
+* Ajustes Suite.
+
+### 16.6 SENTINELA
+
+Sistema de supervisión y protección con objetivo de funcionamiento continuo 24/7, sujeto a las restricciones de Android.
+
+Debe contemplar:
+
+* Supervisión de eventos.
+
+* Alertas críticas.
+
+* Detección de anomalías.
+
+* Registro de incidentes.
+
+* Estado de protección.
+
+* Supervisión en segundo plano.
+
+* Recuperación después de reinicios.
+
+* Configuración de permisos.
+
+### 16.7 Protección celular y SIM
+
+Funciones de detección y defensa:
+
+* Estado de SIM.
+
+* Cambios de SIM.
+
+* Indicadores de SIM swapping.
+
+* Degradación a 2G.
+
+* Cambios anormales de red.
+
+* Indicadores de riesgos SS7.
+
+* Análisis de antenas sospechosas.
+
+* Detección de posibles falsas estaciones base cuando existan datos técnicos suficientes.
+
+Estas funciones deben ser de detección y defensa. No deben interferir redes celulares ni transmitir señales para afectar comunicaciones.
+
+### 16.8 Privacidad y protección adicional
+
+* Aislamiento web.
+
+* RTC.
+
+* Hosts.
+
+* Fugas de IP.
+
+* Protección de cámara.
+
+* Protección de micrófono.
+
+* Protección de wallet.
+
+* Supervisión NFC.
+
+* Supervisión de depuración.
+
+* Defensa contra seguimiento.
+
+* Auditoría de permisos.
+
+* Corrección automática controlada.
+
+* Registros.
+
+### 16.9 Permisos Android
+
+Integración con:
+
+* Notificaciones y alertas.
+
+* Estado del teléfono.
+
+* SIM y red celular.
+
+* Ubicación precisa cuando sea necesaria.
+
+* Antenas, cuando la plataforma exponga información.
+
+* Superposición.
+
+* Administración de paquetes y APK.
+
+Cada permiso debe tener una explicación funcional y solicitarse cuando sea necesario.
+
+### 17\. Arquitectura técnica común
+
+### 17.1 Aplicación nativa
+
+La dirección técnica aprobada para Infinity es una arquitectura Android integrada, preferentemente basada en Kotlin, Coroutines y StateFlow.
+
+La aplicación debe evitar depender de servidores HTTP locales y sockets de escucha para comunicar internamente sus componentes.
+
+### 17.2 Persistencia
+
+Componentes contemplados:
+
+* Room/InfinityDatabase.
+
+* Jetpack DataStore.
+
+* Almacenamiento privado.
+
+* WorkManager.
+
+* Foreground services según las reglas de Android.
+
+### 17.3 Gestión de estados
+
+Las funciones deben distinguir claramente entre:
+
+* Especificado.
+
+* Disponible.
+
+* Descargado.
+
+* Instalado.
+
+* Conectado.
+
+* Ejecutándose.
+
+* Probado.
+
+* Verificado.
+
+* Error.
+
+* Incompatible.
+
+No debe mostrarse una función como operativa cuando solamente se haya diseñado.
+
+### 17.4 Recuperación
+
+* Conservación de configuraciones.
+
+* Copias de seguridad.
+
+* Versiones funcionales.
+
+* Rollback.
+
+* Registro de operaciones.
+
+* Recuperación de proyectos.
+
+* Integridad de descargas.
+
+* Reanudación de tareas.
+
+### 17.5 Política de recursos
+
+El sistema debe ajustar las operaciones según:
+
+* RAM.
+
+* CPU.
+
+* GPU.
+
+* NPU.
+
+* Temperatura.
+
+* Batería.
+
+* Almacenamiento.
+
+* Conectividad.
+
+El límite objetivo de cuatro módulos activos simultáneamente no significa que los demás módulos se desinstalen o desaparezcan.
+
+### 18\. Integraciones externas
+
+### 18.1 Supabase
+
+Supabase es infraestructura de backend, no un modelo de inteligencia artificial.
+
+Funciones contempladas:
+
+* PostgreSQL.
+
+* Database.
+
+* Auth.
+
+* Storage.
+
+* Edge Functions.
+
+* Realtime.
+
+* Row Level Security.
+
+* Sincronización.
+
+* Respaldo.
+
+* Recuperación.
+
+El usuario desea que Supabase esté habilitado para Infinity y Alpha, no únicamente para una función aislada.
+
+Los secretos deben permanecer protegidos. No deben guardarse en registros, archivos JSON públicos ni código distribuido.
+
+### 18.2 GitHub
+
+Funciones:
+
+* Repositorios.
+
+* Issues.
+
+* Pull Requests.
+
+* Releases.
+
+* CI/CD.
+
+* Sincronización.
+
+* Descarga de código.
+
+* Gestión de versiones.
+
+Las modificaciones deben realizarse sobre ramas o copias cuando corresponda.
+
+No modificar `.gitmodules`, submódulos ni ejecutar operaciones destructivas sin autorización.
+
+### 18.3 GitHub Copilot
+
+Copilot y GitHub son servicios diferentes. Su disponibilidad debe configurarse por separado.
+
+### 18.4 OpenAI
+
+OpenAI API y una suscripción ChatGPT son servicios distintos.
+
+Una suscripción de ChatGPT no equivale a créditos de API.
+
+### 18.5 Google y Drive
+
+Integración mediante OAuth oficial y permisos autorizados.
+
+### 18.6 Otros proveedores
+
+* Gemini.
+
+* Anthropic.
+
+* Hugging Face.
+
+* OpenRouter.
+
+* Groq.
+
+* Cloudflare.
+
+* Firebase.
+
+* AWS.
+
+* Azure.
+
+* n8n.
+
+* Zapier.
+
+* Make.
+
+* Telegram.
+
+* Discord.
+
+* Slack.
+
+Cada proveedor debe identificarse por sus capacidades, credenciales y permisos reales.
+
+### 18.7 Shizuku
+
+Shizuku es un puente de privilegios autorizado, no un mecanismo de root automático.
+
+Debe gestionarse de forma centralizada y separada de MCP.
+
+Después de un reinicio puede requerir reconexión.
+
+### 19\. Historial técnico recuperado
+
+Esta sección conserva referencias históricas. No representa una auditoría del estado actual.
+
+### 19.1 Infinity
+
+Repositorio histórico:
+
+`~/KDF-LX-AO`
+
+Rama histórica:
+
+`main`
+
+Remoto mencionado:
+
+`irwinkadafireynavillalon/infinity.git`
+
+Estructura mencionada:
+
+* `01_IA_Internas`
+
+* `LOGICA.md`
+
+* `MAPA.md`
+
+* `01_IA_Internas/ESTADO.md`
+
+* `01_IA_Internas/mapa.json`
+
+* `01_IA_Internas/README.md`
+
+* `01_IA_Internas/models`
+
+* `01_IA_Internas/modulos`
+
+* `01_IA_Internas/motor_infinity.py`
+
+### 19.2 Puertos históricos
+
+| Servicio     | Puerto |
+| ------------ | ------ |
+| Taller       | 4442   |
+| Studio       | 4443   |
+| Inferencia   | 4444   |
+| Infinity     | 4445   |
+| Media        | 4447   |
+| Seguridad    | 4448   |
+| Sistema      | 4449   |
+| Archivos     | 4450   |
+| Catálogo MCP | 4451   |
+| Portal       | 3333   |
+| Memoria/RAG  | 4453   |
+| Terminal     | 4454   |
+
+Estos puertos proceden de registros históricos. No prueban que los servicios estén activos actualmente.
+
+### 19.3 Modelos históricos
+
+Se había configurado:
+
+* Llama-3.2-1B-Instruct-Q4_K_M como modelo predeterminado.
+
+* Gemma 3 270M IT registrado.
+
+* Verificación SHA256 reportada para Gemma.
+
+* `model_loaded:false` en un diagnóstico anterior.
+
+También se reportó un problema de símbolo C++ faltante al ejecutar `llama-cli --version`.
+
+No debe darse por solucionado sin una nueva prueba.
+
+### 19.4 Termux y NetHunter
+
+Contexto histórico:
+
+* Usuario Termux: `u0_a271`.
+
+* Prefijo: `/data/data/com.termux/files/usr`.
+
+* `nh` abría NetHunter.
+
+* Existía una instalación NetHunter minimal ARM64.
+
+* Se reportó Kali `VERSION_ID 2026.3`.
+
+* Existían referencias a Shizuku, `rish` y dex.
+
+* `rish -c id` había presentado timeout.
+
+Se habían confirmado herramientas como:
+
+* Hydra.
+
+* Metasploit Framework.
+
+* Nmap.
+
+* Tshark.
+
+* John.
+
+* Hashcat.
+
+* SQLmap.
+
+* JADX.
+
+* Apktool.
+
+* ADB.
+
+* Radare2.
+
+Importante: el usuario informó posteriormente que el dispositivo se desprogramó y fue necesario reiniciar desde Recovery. También comentó que perdió Termux y su contenido. Por tanto, ninguna de las instalaciones anteriores debe considerarse disponible hasta realizar una inspección nueva.
+
+### 20\. Decisiones de interfaz y experiencia de usuario
+
+La interfaz debe ser:
+
+* Nativa.
+
+* Moderna.
+
+* Visualmente consistente.
+
+* Fácil de utilizar.
+
+* Adaptada a pantallas móviles.
+
+* Funcional.
+
+* Clara en sus estados.
+
+Las operaciones sencillas deben requerir pocos pasos.
+
+Las tareas complejas deben presentar una guía clara.
+
+Las tareas largas deben poder continuar en segundo plano cuando Android lo permita.
+
+Los permisos deben solicitarse proporcionalmente a la operación.
+
+Las operaciones de riesgo extremo deben poder protegerse mediante autenticación biométrica cuando el dispositivo lo permita.
+
+Se deben conservar configuraciones, sesiones y proyectos.
+
+Los errores deben indicar:
+
+* Qué ocurrió.
+
+* Qué operación falló.
+
+* Qué recursos estaban involucrados.
+
+* Si se conservó el progreso.
+
+* Qué opciones reales existen para continuar.
+
+No se deben implementar botones falsos ni presentar simulaciones como operaciones reales.
+
+### 21\. Reglas de desarrollo y mantenimiento
+
+* No reconstruir Alpha-KDF desde cero.
+
+* No sustituir el orquestador de Infinity.
+
+* No reducir artificialmente las capacidades aprobadas.
+
+* No modificar repositorios o submódulos sin autorización.
+
+* No eliminar datos sin confirmación.
+
+* No reinstalar NetHunter sin autorización.
+
+* No implementar modelos o agentes nuevos en Alpha sin aprobación.
+
+* No confundir especificación con implementación.
+
+* No declarar pruebas exitosas sin evidencia.
+
+* Mantener documentación de cada módulo.
+
+* Mantener registro de cambios.
+
+* Conservar versiones funcionales.
+
+* Permitir rollback.
+
+* Registrar errores y tareas pendientes.
+
+* Continuar con tareas independientes cuando otra tarea esté bloqueada.
+
+* No ocultar limitaciones técnicas.
+
+### 22\. Documentación y registros del proyecto
+
+Se desea mantener documentación en el repositorio y, cuando sea útil, en Supabase.
+
+Registros mencionados:
+
+* `infinity_memoria`.
+
+* `infinity_bitacora`.
+
+Documentación de módulos:
+
+* Propósito.
+
+* Dependencias.
+
+* Funciones.
+
+* Estado.
+
+* Instalación.
+
+* Pruebas.
+
+* Problemas.
+
+* Actualizaciones.
+
+* Pendientes.
+
+Cada cambio debe registrar:
+
+* Fecha.
+
+* Módulo.
+
+* Versión.
+
+* Motivo.
+
+* Archivos modificados.
+
+* Dependencias.
+
+* Pruebas realizadas.
+
+* Resultado.
+
+* Riesgos.
+
+* Procedimiento de reversión.
+
+### 23\. Estado de decisiones y pendientes
+
+| Área                     | Decisión o situación                                     |
+| ------------------------ | -------------------------------------------------------- |
+| Orquestador Infinity     | Arquitectura central aprobada; no sustituir              |
+| 13 módulos               | Estructura definida                                      |
+| Terminal Universal Local | Requisitos definidos                                     |
+| Studio                   | Flujo y capacidades definidos                            |
+| MCP SKILLS               | Sustituye el módulo Server                               |
+| Seguridad                | Funciones y subinterfaces definidas                      |
+| Media                    | Separación entre reproducción y generación definida      |
+| Portal                   | Constructor y publicación definidos                      |
+| Automation               | Reglas y ejecución definidas                             |
+| Alpha Ω                  | Aplicación independiente; modificar lo existente         |
+| Alpha-KDF                | Existe según el usuario; inspeccionar antes de modificar |
+| Supabase                 | Integración deseada para ambos proyectos                 |
+| GitHub                   | Integración deseada; proteger cambios                    |
+| Shizuku                  | Integración autorizada; revisar conexión                 |
+| Recovery                 | Requiere inspección posterior                            |
+| Termux                   | Disponibilidad actual no confirmada                      |
+| NetHunter                | Estado actual no confirmado                              |
+| Modelos locales          | Inventario actual pendiente                              |
+| APK de Infinity          | Requiere comprobar archivos y estado actual              |
+| APK de Alpha Ω           | Existe según el usuario; estado actual pendiente         |
+| Copias de seguridad      | Identificar y comprobar                                  |
+| Sincronización           | Revisar repositorios y servicios remotos                 |
+
+### 24\. Prioridades para retomar el proyecto después del Recovery
+
+El reinicio desde Recovery cambia el orden práctico de trabajo. Antes de instalar o reconstruir componentes, hay que identificar qué información sobrevivió.
+
+### Prioridad 1: recuperación
+
+* Comprobar el estado de Android.
+
+* Identificar archivos y aplicaciones conservados.
+
+* Revisar almacenamiento interno.
+
+* Identificar APK existentes.
+
+* Localizar respaldos.
+
+* Comprobar repositorios remotos.
+
+* Revisar disponibilidad de Supabase.
+
+* Recuperar documentación.
+
+### Prioridad 2: Infinity
+
+* Recuperar el repositorio.
+
+* Comparar el código con la documentación.
+
+* Inspeccionar la arquitectura real.
+
+* Recuperar configuraciones.
+
+* Revisar modelos.
+
+* Verificar dependencias.
+
+* Restaurar el acceso al orquestador.
+
+* Comprobar módulos individualmente.
+
+### Prioridad 3: Alpha
+
+* Localizar Alpha-KDF.
+
+* Localizar el APK de Alpha Ω.
+
+* Identificar versiones y archivos fuente.
+
+* Inspeccionar el estado de los módulos.
+
+* Recuperar la Super Terminal.
+
+* Continuar el orden de desarrollo aprobado.
+
+* No implementar nuevas IA sin revisión previa.
+
+### Prioridad 4: integración
+
+* Comprobar Supabase.
+
+* Revisar GitHub.
+
+* Revisar Google Drive.
+
+* Recuperar credenciales mediante flujos oficiales.
+
+* Reconectar Shizuku si se necesita.
+
+* Recuperar NetHunter sin reinstalarlo automáticamente.
+
+* Verificar la comunicación entre aplicaciones.
+
+### 25\. Criterios de aceptación del ecosistema
+
+El proyecto no se considera terminado por tener una interfaz visual o un APK que abra.
+
+Se considerará funcional cuando:
+
+* El orquestador ejecute tareas reales.
+
+* Los modelos puedan instalarse y cargarse correctamente.
+
+* Los módulos estén conectados a sus servicios reales.
+
+* La terminal ejecute comandos reales.
+
+* Las herramientas detecten dependencias.
+
+* Las descargas puedan reanudarse.
+
+* La integridad de los paquetes sea comprobable.
+
+* Las tareas en segundo plano respeten Android.
+
+* Los errores sean recuperables.
+
+* Las integraciones externas tengan autenticación real.
+
+* Los datos puedan conservarse y recuperarse.
+
+* Los cambios puedan revertirse.
+
+* Las operaciones peligrosas requieran autorización.
+
+* No existan botones que simulen capacidades inexistentes.
+
+### 26\. Principio rector
+
+INFINITY AOS – KDF LuX debe conservar su arquitectura de orquestación central, sus modelos, herramientas, módulos e integraciones. ALPHA Ω debe conservar su independencia y sus funciones especializadas. Ambas aplicaciones deben evolucionar sin destruir el trabajo previo, sin sustituir componentes aprobados por versiones reducidas y sin confundir capacidades planificadas con capacidades realmente implementadas.
+
+El objetivo es construir un ecosistema local-first, extensible, recuperable, inteligente y funcional, capaz de aprovechar recursos locales y servicios online bajo una administración centralizada, segura y verificable.
+
+Fin del texto maestro consolidado. Este contenido es la versión textual recuperada de las decisiones y especificaciones disponibles; no sustituye los documentos originales ni una auditoría del código después del Recovery.

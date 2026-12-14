@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.OrchestratorMode
@@ -35,13 +36,22 @@ data class InfinitySettings(
     val moduleSystemOnline: Boolean = true,
     val moduleFilesOnline: Boolean = true,
     val moduleBrowserOnline: Boolean = true,
-    val moduleTerminalOnline: Boolean = false,
+    val moduleTerminalOnline: Boolean = true,
     val moduleServerOnline: Boolean = true,
+    val moduleSecurityOnline: Boolean = true,
+    val moduleMediaOnline: Boolean = true,
+    val modulePortalOnline: Boolean = true,
+    val moduleAutomationOnline: Boolean = true,
     // Assistant Infinity settings
     val assistantProfileId: String = "general",
     val assistantHandsFree: Boolean = false,
     val assistantBubbleOpacity: Float = 0.94f,
     val assistantBubbleMagneticSnap: Boolean = true,
+    val bubbleSide: String = "right",
+    val bubbleYFraction: Float = 0.44f,
+    val bubbleSizeDp: Float = 54f,
+    val bubbleGlowIntensity: Float = 0.85f,
+    val bubbleHidden: Boolean = false,
     // Browser (Navegador Portal Web) settings
     val browserSearchEngine: String = "DUCKDUCKGO",
     val browserCustomSearchUrl: String = "https://duckduckgo.com/?q=%s",
@@ -142,7 +152,9 @@ data class InfinitySettings(
     val shieldBaseband: Boolean = true,
     val shieldAdbGuard: Boolean = true,
     val shieldAntiBadUsb: Boolean = true,
-    val shieldWebRtcLeak: Boolean = true
+    val shieldWebRtcLeak: Boolean = true,
+    val permissionsAuditCompleted: Boolean = false,
+    val lastEvolutionCheckMs: Long = 0L
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -163,11 +175,20 @@ class PreferencesRepository(private val context: Context) {
         val MOD_BROWSER = booleanPreferencesKey("mod_browser")
         val MOD_TERMINAL = booleanPreferencesKey("mod_terminal")
         val MOD_SERVER = booleanPreferencesKey("mod_server")
+        val MOD_SECURITY = booleanPreferencesKey("mod_security")
+        val MOD_MEDIA = booleanPreferencesKey("mod_media")
+        val MOD_PORTAL = booleanPreferencesKey("mod_portal")
+        val MOD_AUTOMATION = booleanPreferencesKey("mod_automation")
 
         val ASST_PROFILE = stringPreferencesKey("asst_profile")
         val ASST_HANDS_FREE = booleanPreferencesKey("asst_hands_free")
         val ASST_BUBBLE_ALPHA = floatPreferencesKey("asst_bubble_alpha")
         val ASST_BUBBLE_SNAP = booleanPreferencesKey("asst_bubble_snap")
+        val BUBBLE_SIDE = stringPreferencesKey("bubble_side")
+        val BUBBLE_Y_FRAC = floatPreferencesKey("bubble_y_frac")
+        val BUBBLE_SIZE_DP = floatPreferencesKey("bubble_size_dp")
+        val BUBBLE_GLOW = floatPreferencesKey("bubble_glow")
+        val BUBBLE_HIDDEN = booleanPreferencesKey("bubble_hidden")
 
         val BR_SEARCH = stringPreferencesKey("br_search")
         val BR_CUSTOM_SEARCH = stringPreferencesKey("br_custom_search")
@@ -268,6 +289,8 @@ class PreferencesRepository(private val context: Context) {
         val SHIELD_ADB = booleanPreferencesKey("shield_adb")
         val SHIELD_BADUSB = booleanPreferencesKey("shield_badusb")
         val SHIELD_WEBRTC = booleanPreferencesKey("shield_webrtc")
+        val PERMS_AUDIT_DONE = booleanPreferencesKey("perms_audit_done")
+        val LAST_EVO_CHECK_MS = longPreferencesKey("last_evo_check_ms")
     }
 
     val settingsFlow: Flow<InfinitySettings> = context.infinityDataStore.data.map { p ->
@@ -289,12 +312,21 @@ class PreferencesRepository(private val context: Context) {
             moduleSystemOnline = p[Keys.MOD_SYSTEM] ?: true,
             moduleFilesOnline = p[Keys.MOD_FILES] ?: true,
             moduleBrowserOnline = p[Keys.MOD_BROWSER] ?: true,
-            moduleTerminalOnline = p[Keys.MOD_TERMINAL] ?: false,
+            moduleTerminalOnline = p[Keys.MOD_TERMINAL] ?: true,
             moduleServerOnline = p[Keys.MOD_SERVER] ?: true,
+            moduleSecurityOnline = p[Keys.MOD_SECURITY] ?: true,
+            moduleMediaOnline = p[Keys.MOD_MEDIA] ?: true,
+            modulePortalOnline = p[Keys.MOD_PORTAL] ?: true,
+            moduleAutomationOnline = p[Keys.MOD_AUTOMATION] ?: true,
             assistantProfileId = p[Keys.ASST_PROFILE] ?: "general",
             assistantHandsFree = p[Keys.ASST_HANDS_FREE] ?: false,
             assistantBubbleOpacity = p[Keys.ASST_BUBBLE_ALPHA] ?: 0.94f,
             assistantBubbleMagneticSnap = p[Keys.ASST_BUBBLE_SNAP] ?: true,
+            bubbleSide = p[Keys.BUBBLE_SIDE] ?: "right",
+            bubbleYFraction = (p[Keys.BUBBLE_Y_FRAC] ?: 0.44f).coerceIn(0.08f, 0.85f),
+            bubbleSizeDp = (p[Keys.BUBBLE_SIZE_DP] ?: 54f).coerceIn(40f, 72f),
+            bubbleGlowIntensity = (p[Keys.BUBBLE_GLOW] ?: 0.85f).coerceIn(0.2f, 1.0f),
+            bubbleHidden = p[Keys.BUBBLE_HIDDEN] ?: false,
             browserSearchEngine = p[Keys.BR_SEARCH] ?: "DUCKDUCKGO",
             browserCustomSearchUrl = p[Keys.BR_CUSTOM_SEARCH] ?: "https://duckduckgo.com/?q=%s",
             browserHomeMode = p[Keys.BR_HOME_MODE] ?: "MARCADORES",
@@ -389,7 +421,9 @@ class PreferencesRepository(private val context: Context) {
             shieldBaseband = p[Keys.SHIELD_BASEBAND] ?: true,
             shieldAdbGuard = p[Keys.SHIELD_ADB] ?: true,
             shieldAntiBadUsb = p[Keys.SHIELD_BADUSB] ?: true,
-            shieldWebRtcLeak = p[Keys.SHIELD_WEBRTC] ?: true
+            shieldWebRtcLeak = p[Keys.SHIELD_WEBRTC] ?: true,
+            permissionsAuditCompleted = p[Keys.PERMS_AUDIT_DONE] ?: false,
+            lastEvolutionCheckMs = p[Keys.LAST_EVO_CHECK_MS] ?: 0L
         )
     }
 
@@ -433,6 +467,14 @@ class PreferencesRepository(private val context: Context) {
         context.infinityDataStore.edit { it[Keys.ENABLED_SKILLS] = csv }
     }
 
+    suspend fun markPermissionsAuditCompleted(completed: Boolean = true) {
+        context.infinityDataStore.edit { it[Keys.PERMS_AUDIT_DONE] = completed }
+    }
+
+    suspend fun recordEvolutionCheck(timestampMs: Long) {
+        context.infinityDataStore.edit { it[Keys.LAST_EVO_CHECK_MS] = timestampMs }
+    }
+
     suspend fun setModuleOnline(moduleId: String, online: Boolean) {
         context.infinityDataStore.edit { prefs ->
             when (moduleId) {
@@ -443,6 +485,10 @@ class PreferencesRepository(private val context: Context) {
                 "browser" -> prefs[Keys.MOD_BROWSER] = online
                 "terminal" -> prefs[Keys.MOD_TERMINAL] = online
                 "server" -> prefs[Keys.MOD_SERVER] = online
+                "security" -> prefs[Keys.MOD_SECURITY] = online
+                "media" -> prefs[Keys.MOD_MEDIA] = online
+                "portal" -> prefs[Keys.MOD_PORTAL] = online
+                "automation" -> prefs[Keys.MOD_AUTOMATION] = online
             }
         }
     }
@@ -458,6 +504,22 @@ class PreferencesRepository(private val context: Context) {
             handsFree?.let { p[Keys.ASST_HANDS_FREE] = it }
             bubbleOpacity?.let { p[Keys.ASST_BUBBLE_ALPHA] = it.coerceIn(0.4f, 1.0f) }
             bubbleSnap?.let { p[Keys.ASST_BUBBLE_SNAP] = it }
+        }
+    }
+
+    suspend fun updateBubbleSettings(
+        side: String? = null,
+        yFraction: Float? = null,
+        sizeDp: Float? = null,
+        glowIntensity: Float? = null,
+        hidden: Boolean? = null
+    ) {
+        context.infinityDataStore.edit { p ->
+            side?.let { p[Keys.BUBBLE_SIDE] = if (it == "left") "left" else "right" }
+            yFraction?.let { p[Keys.BUBBLE_Y_FRAC] = it.coerceIn(0.08f, 0.85f) }
+            sizeDp?.let { p[Keys.BUBBLE_SIZE_DP] = it.coerceIn(40f, 72f) }
+            glowIntensity?.let { p[Keys.BUBBLE_GLOW] = it.coerceIn(0.2f, 1.0f) }
+            hidden?.let { p[Keys.BUBBLE_HIDDEN] = it }
         }
     }
 

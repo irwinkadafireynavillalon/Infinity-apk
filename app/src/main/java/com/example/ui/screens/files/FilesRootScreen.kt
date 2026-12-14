@@ -117,6 +117,7 @@ fun FilesRootScreen(
     val diskUsage by filesViewModel.diskUsage.collectAsStateWithLifecycle()
     val posixTarget by filesViewModel.posixTarget.collectAsStateWithLifecycle()
     val trashItems by filesViewModel.trashItems.collectAsStateWithLifecycle()
+    val duplicateGroups by filesViewModel.duplicateGroups.collectAsStateWithLifecycle()
     val notice by filesViewModel.notice.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -132,6 +133,7 @@ fun FilesRootScreen(
     var searchInsideText by remember { mutableStateOf(false) }
     var contextEntry by remember { mutableStateOf<FileEntryItem?>(null) }
     var renameEntryTarget by remember { mutableStateOf<FileEntryItem?>(null) }
+    var pendingDeletePaths by remember { mutableStateOf<List<String>?>(null) }
 
     val safTreeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -255,6 +257,7 @@ fun FilesRootScreen(
                         }
                     }
                     item { BookmarkPill("Espacio") { filesViewModel.openDiskUsageAnalyzer() } }
+                    item { BookmarkPill("Duplicados", Modifier.testTag("files_duplicates_pill")) { filesViewModel.scanDuplicatesInCurrentDirectory() } }
                     item { BookmarkPill("Papelera") { filesViewModel.openTrashSheet() } }
                 }
 
@@ -315,7 +318,7 @@ fun FilesRootScreen(
                         IconButton(onClick = { showCreateArchiveDialog = true }) {
                             Icon(Icons.Rounded.Archive, contentDescription = "Comprimir selección", tint = cs.primary)
                         }
-                        IconButton(onClick = { filesViewModel.deleteEntries(selectedPaths.toList(), moveToTrash = true) }) {
+                        IconButton(onClick = { pendingDeletePaths = selectedPaths.toList() }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Mover a papelera", tint = cs.error)
                         }
                         IconButton(onClick = filesViewModel::clearSelection) {
@@ -447,6 +450,10 @@ fun FilesRootScreen(
         diskUsage = diskUsage,
         posixTarget = posixTarget,
         trashItems = trashItems,
+        duplicateGroups = duplicateGroups,
+        pendingDeletePaths = pendingDeletePaths,
+        onRequestDeleteConfirmation = { pendingDeletePaths = it },
+        onDismissDeleteConfirmation = { pendingDeletePaths = null },
         onOpenTerminal = onOpenTerminal,
         onSendToTools = onSendToTools,
         onSendToStudio = onSendToStudio,
@@ -465,14 +472,14 @@ fun FilesRootScreen(
 }
 
 @Composable
-private fun BookmarkPill(label: String, onClick: () -> Unit) {
+private fun BookmarkPill(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val tokens = LocalInfinityTokens.current
     Surface(
         color = tokens.cardColor,
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, tokens.borderColor),
-        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick)
+        modifier = modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick)
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurface, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
     }
